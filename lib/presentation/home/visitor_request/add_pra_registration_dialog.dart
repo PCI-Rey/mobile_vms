@@ -3265,8 +3265,9 @@ class _BottomNav extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
-            onPressed: isValid
+            onPressed: (isValid && !controller.isSubmitting.value)
                 ? () async {
+                    if (controller.isSubmitting.value) return;
                     if (isFinalStep) {
                       final success = await controller.submitForm();
                       if (success && context.mounted) {

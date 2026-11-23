@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:excel/excel.dart' as xl;
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import '../../core/core.dart';
 import '../../core/helper/responsive_helper.dart';
 import '../auth/controller/language_controller.dart';
@@ -19,13 +21,40 @@ import 'invitation/controller/invitation_controller.dart';
 import 'invitation/send_invitation_page.dart';
 import 'new_visitor_page.dart';
 
-class TodaySummaryPage extends StatelessWidget {
+class TodaySummaryPage extends StatefulWidget {
   const TodaySummaryPage({super.key});
 
+  @override
+  State<TodaySummaryPage> createState() => _TodaySummaryPageState();
+}
+
+class _TodaySummaryPageState extends State<TodaySummaryPage> {
   InvitationController _getInvitationController() {
     return Get.isRegistered<InvitationController>()
         ? Get.find<InvitationController>()
         : Get.put(InvitationController(), permanent: true);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final invCtrl = _getInvitationController();
+      invCtrl.fetchDashboardOverview();
+      invCtrl.fetchOngoingInvitations(isSilent: true);
+      invCtrl.fetchApprovalTickets(isSilent: true);
+      invCtrl.fetchTodayActivities(isSilent: true);
+    });
+  }
+
+  Future<void> _onRefresh() async {
+    final invCtrl = _getInvitationController();
+    await Future.wait([
+      invCtrl.fetchDashboardOverview(),
+      invCtrl.fetchOngoingInvitations(isSilent: true),
+      invCtrl.fetchApprovalTickets(isSilent: true),
+      invCtrl.fetchTodayActivities(isSilent: true),
+    ]);
   }
 
   @override
@@ -217,9 +246,18 @@ class TodaySummaryPage extends StatelessWidget {
           ),
           body: TabBarView(
             children: [
-              _buildSemuaRingkasanTab(context, todaySummaryCount, waitingApprovalCount, activeInvitationCount, notificationCount, isGuest, lang, formatDate(date)),
-              _buildDetailTab(context, todaySummaryCount, waitingApprovalCount, activeInvitationCount, notificationCount, isGuest, lang),
-              _buildRiwayatAktifitasTab(context, lang, formatDate(date), formatDate(date.subtract(const Duration(days: 1)))),
+              RefreshIndicator(
+                onRefresh: _onRefresh,
+                child: _buildSemuaRingkasanTab(context, todaySummaryCount, waitingApprovalCount, activeInvitationCount, notificationCount, isGuest, lang, formatDate(date)),
+              ),
+              RefreshIndicator(
+                onRefresh: _onRefresh,
+                child: _buildDetailTab(context, todaySummaryCount, waitingApprovalCount, activeInvitationCount, notificationCount, isGuest, lang),
+              ),
+              RefreshIndicator(
+                onRefresh: _onRefresh,
+                child: _buildRiwayatAktifitasTab(context, lang, formatDate(date), formatDate(date.subtract(const Duration(days: 1)))),
+              ),
             ],
           ),
         ),
@@ -254,11 +292,8 @@ class TodaySummaryPage extends StatelessWidget {
     final invitationController = _getInvitationController();
     final date = invitationController.selectedDashboardDate.value;
     final overview = invitationController.dashboardOverview.value;
-    final kpi = overview?.kpiSummary;
 
     final todayVisitorsList = invitationController.getTodayVisitors();
-    final int localCheckedOutCount = todayVisitorsList.where((v) => v.visitorStatus.toLowerCase() == 'checkout').length;
-    final int checkedOutCount = kpi != null ? kpi.totalInvitedCheckout : localCheckedOutCount;
 
     final dateInvitations = invitationController.allRawVisitors.where((item) {
       if (item.flow.toLowerCase() == 'quickaccessvisit' ||
@@ -272,8 +307,6 @@ class TodaySummaryPage extends StatelessWidget {
           itemDate.month == date.month &&
           itemDate.day == date.day;
     }).toList();
-    final int localExpiredInvitationCount = dateInvitations.where((item) => item.visitorPeriodEnd.isBefore(DateTime.now())).length;
-    final int expiredInvitationCount = kpi != null ? kpi.totalExpiredVisitor : localExpiredInvitationCount;
     final activeInvitationsList = dateInvitations.where((item) => !item.visitorPeriodEnd.isBefore(DateTime.now())).toList();
 
     final alarmCtrl = Get.isRegistered<AlarmController>()
@@ -285,7 +318,6 @@ class TodaySummaryPage extends StatelessWidget {
           itemDate.month == date.month &&
           itemDate.day == date.day;
     }).toList();
-    final int resolvedAlarmCount = dateAlarms.where((a) => a.isApproved || a.isDenied).length;
 
     final dateTickets = invitationController.approvalTickets.where((t) {
       final actorStatus = (t.approvalActorStatus ?? '').toLowerCase();
@@ -323,20 +355,40 @@ class TodaySummaryPage extends StatelessWidget {
                 .toList()
             : []);
 
+    final List<AccessPassModel> overviewInvitations = (overview != null && overview.details.activeVisitors.isNotEmpty)
+        ? overview.details.activeVisitors
+            .where((m) =>
+                (m['remarks']?.toString().toLowerCase().contains('invitation') ?? false) ||
+                (m['flow']?.toString().toLowerCase().contains('invitation') ?? false) ||
+                (m['invitation_code']?.toString().isNotEmpty ?? false) ||
+                (m['is_group'] == true))
+            .map((m) {
+              try {
+                return AccessPassModel.fromJson(m);
+              } catch (_) {
+                return null;
+              }
+            })
+            .whereType<AccessPassModel>()
+            .toList()
+        : [];
+
     final List<AccessPassModel> effectiveInvitations = activeInvitationsList.isNotEmpty
         ? activeInvitationsList
-        : (overview != null && overview.details.invitedGuests.isNotEmpty
-            ? overview.details.invitedGuests
-                .map((m) {
-                  try {
-                    return AccessPassModel.fromJson(m);
-                  } catch (_) {
-                    return null;
-                  }
-                })
-                .whereType<AccessPassModel>()
-                .toList()
-            : []);
+        : (overviewInvitations.isNotEmpty
+            ? overviewInvitations
+            : (overview != null && overview.details.invitedGuests.isNotEmpty
+                ? overview.details.invitedGuests
+                    .map((m) {
+                      try {
+                        return AccessPassModel.fromJson(m);
+                      } catch (_) {
+                        return null;
+                      }
+                    })
+                    .whereType<AccessPassModel>()
+                    .toList()
+                : []));
 
     final String descVisitor = isIndo ? 'Jumlah visitor yang datang hari ini' : 'Total visitors arriving today';
     final String descApproval = isIndo ? 'Permintaan akses yang menunggu persetujuan' : 'Access requests waiting for approval';
@@ -344,7 +396,7 @@ class TodaySummaryPage extends StatelessWidget {
     final String descAlarm = isIndo ? 'Notifikasi yang sedang aktif' : 'Active notifications';
 
     return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
+      physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       padding: EdgeInsets.only(
         left: rw(context, 20),
         right: rw(context, 20),
@@ -511,40 +563,6 @@ class TodaySummaryPage extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-
-          vSpace(context, 24),
-
-          // Breakdown Section Card
-          Container(
-            padding: EdgeInsets.all(rw(context, 16)),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(rw(context, 12)),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildBreakdownItem(context, labelVisitor, '$visitorCount $unitPeople', true),
-                _buildBreakdownItem(context, isIndo ? 'Visitor Sudah Check-out' : 'Visitors Checked Out', '$checkedOutCount $unitPeople', false),
-                _buildBreakdownItem(context, labelApproval, '$approvalCount $unitReq', true),
-                _buildBreakdownItem(context, labelInvitation, '$invitationCount $unitInv', true),
-                _buildBreakdownItem(context, isIndo ? 'Undangan Kadaluarsa' : 'Expired Invitations', '$expiredInvitationCount $unitInv', false),
-                _buildBreakdownItem(context, labelAlarm, '$notificationCount $unitAlarm', true),
-                _buildBreakdownItem(context, isIndo ? 'Notifikasi Selesai' : 'Resolved Notifications', '$resolvedAlarmCount $unitAlarm', false),
-              ],
-            ),
-          ),
-
-          vSpace(context, 24),
-
-          // Info Alert Card
-          _buildInfoBanner(
-            context,
-            isIndo
-                ? 'Data ringkasan diperbarui secara real-time.${(overview != null && overview.metadata.generatedAt.isNotEmpty) ? ' Terakhir diperbarui pada ${overview.metadata.generatedAt}.' : ' Terakhir diperbarui pada $formattedDate, 14:42 WIB.'}'
-                : 'Summary data is updated in real-time.${(overview != null && overview.metadata.generatedAt.isNotEmpty) ? ' Last updated at ${overview.metadata.generatedAt}.' : ' Last updated on $formattedDate at 02:42 PM.'}',
           ),
         ],
       ),
@@ -1527,32 +1545,7 @@ class TodaySummaryPage extends StatelessWidget {
     );
   }
 
-  Widget _buildBreakdownItem(BuildContext context, String title, String value, bool isHeader) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: rh(context, 8)),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: rfs(context, 13),
-              fontWeight: isHeader ? FontWeight.bold : FontWeight.normal,
-              color: Colors.grey.shade700,
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: rfs(context, 13),
-              fontWeight: FontWeight.bold,
-              color: Colors.black87,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+
 
   // --- TAB 2: DETAIL BREAKDOWN ---
   Widget _buildDetailTab(
@@ -1675,7 +1668,7 @@ class TodaySummaryPage extends StatelessWidget {
     final String unitAlarm = isIndo ? 'Notifikasi' : 'Notification(s)';
 
     return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
+      physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       padding: EdgeInsets.only(
         left: rw(context, 20),
         right: rw(context, 20),
@@ -1738,16 +1731,6 @@ class TodaySummaryPage extends StatelessWidget {
               _buildDetailRow(context, isIndo ? 'Prioritas Sedang' : 'Medium Priority', '$mediumPriorityAlarms $unitAlarm'),
               _buildDetailRow(context, isIndo ? 'Prioritas Rendah' : 'Low Priority', '$lowPriorityAlarms $unitAlarm'),
             ],
-          ),
-
-          vSpace(context, 16),
-
-          // Info Alert Card
-          _buildInfoBanner(
-            context,
-            isIndo
-                ? 'Data detail diperbarui secara real-time. Terakhir diperbarui beberapa saat yang lalu.'
-                : 'Detailed data is updated in real-time. Last updated moments ago.',
           ),
         ],
       ),
@@ -1835,7 +1818,6 @@ class TodaySummaryPage extends StatelessWidget {
     String yesterdayStr,
   ) {
     final bool isIndo = lang == 'id';
-    final String labelFilter = isIndo ? 'Semua Aktivitas' : 'All Activities';
 
     final invitationController = _getInvitationController();
     final date = invitationController.selectedDashboardDate.value;
@@ -1984,11 +1966,84 @@ class TodaySummaryPage extends StatelessWidget {
       }
     }
 
+    // 5. System Activity Logs from API (getTodayActivities)
+    for (final item in invitationController.todayActivities) {
+      final dateStr = item['actionAt']?.toString() ?? item['createdAt']?.toString();
+      DateTime timestamp = DateTime.now();
+      if (dateStr != null) {
+        try {
+          String normalized = dateStr;
+          final dotIndex = normalized.indexOf('.');
+          if (dotIndex != -1) {
+            final zIndex = normalized.indexOf('Z', dotIndex);
+            final plusIndex = normalized.indexOf('+', dotIndex);
+            int endSubSeconds = normalized.length;
+            if (zIndex != -1) {
+              endSubSeconds = zIndex;
+            } else if (plusIndex != -1) {
+              endSubSeconds = plusIndex;
+            }
+            final subSecondsStr = normalized.substring(dotIndex + 1, endSubSeconds);
+            if (subSecondsStr.length > 6) {
+              final trimmed = subSecondsStr.substring(0, 6);
+              final suffix = endSubSeconds < normalized.length ? normalized.substring(endSubSeconds) : '';
+              normalized = '${normalized.substring(0, dotIndex)}.$trimmed$suffix';
+            }
+          }
+          if (!normalized.endsWith('Z') && !normalized.contains('+')) {
+            normalized = '${normalized}Z';
+          }
+          timestamp = DateTime.parse(normalized).toLocal();
+        } catch (e) {
+          debugPrint('Error parsing activity timestamp: $e');
+        }
+      }
+
+      if (timestamp.year == date.year &&
+          timestamp.month == date.month &&
+          timestamp.day == date.day) {
+        final String action = (item['action']?.toString() ?? '').toLowerCase();
+        final String titleIndo;
+        final String titleEng;
+        final IconData icon;
+
+        if (action.contains('approve')) {
+          titleIndo = 'Persetujuan disetujui';
+          titleEng = 'Approval approved';
+          icon = Icons.check_circle_outline;
+        } else if (action.contains('reject') || action.contains('deny')) {
+          titleIndo = 'Persetujuan ditolak';
+          titleEng = 'Approval rejected';
+          icon = Icons.cancel_outlined;
+        } else if (action.contains('password')) {
+          titleIndo = 'Ubah Kata Sandi';
+          titleEng = 'Change Password';
+          icon = Icons.lock_outline;
+        } else {
+          final actName = item['action']?.toString() ?? 'Activity';
+          titleIndo = actName;
+          titleEng = actName;
+          icon = Icons.info_outline;
+        }
+
+        final description = item['description']?.toString() ?? '';
+
+        activities.add(_ActivityItem(
+          icon: icon,
+          titleIndo: titleIndo,
+          titleEng: titleEng,
+          time: DateFormat('HH:mm').format(timestamp),
+          subtitle: description.isNotEmpty ? description : (item['action']?.toString() ?? ''),
+          timestamp: timestamp,
+        ));
+      }
+    }
+
     // Sort descending by timestamp
     activities.sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
     return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
+      physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       padding: EdgeInsets.only(
         left: rw(context, 20),
         right: rw(context, 20),
@@ -1998,31 +2053,6 @@ class TodaySummaryPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Filter Dropdown
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: rw(context, 16), vertical: rh(context, 10)),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(rw(context, 8)),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  labelFilter,
-                  style: TextStyle(
-                    fontSize: rfs(context, 14),
-                    fontWeight: FontWeight.w500,
-                    color: Colors.black87,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          vSpace(context, 24),
-
           // Group 1: Selected Date
           _buildActivityGroupHeader(context, '${isIndo ? 'Daftar Aktivitas' : 'Activity Log'} - $todayStr'),
           if (activities.isEmpty)
@@ -2050,16 +2080,6 @@ class TodaySummaryPage extends StatelessWidget {
                   act.subtitle,
                   isIndo ? act.badgeIndo : act.badgeEng,
                 )),
-
-          vSpace(context, 24),
-
-          // Info Alert Card
-          _buildInfoBanner(
-            context,
-            isIndo
-                ? 'Riwayat aktivitas menampilkan aktivitas real-time hari ini.'
-                : 'Activity log shows real-time events for today.',
-          ),
         ],
       ),
     );
@@ -2184,110 +2204,200 @@ class TodaySummaryPage extends StatelessWidget {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (bottomSheetContext) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            rw(context, 20),
-            rh(context, 16),
-            rw(context, 20),
-            rh(context, 24) + MediaQuery.of(context).padding.bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: rw(context, 40),
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
+        return Material(
+          color: Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              rw(context, 20),
+              rh(context, 16),
+              rw(context, 20),
+              rh(context, 24) + MediaQuery.of(context).padding.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: rw(context, 40),
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              vSpace(context, 16),
-              Text(
-                isIndo ? 'Pilih Format Ekspor' : 'Select Export Format',
-                style: TextStyle(
-                  fontSize: rfs(context, 17),
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
-              ),
-              vSpace(context, 6),
-              Text(
-                isIndo
-                    ? 'Pilih format file laporan ringkasan yang ingin diunduh'
-                    : 'Choose the summary report file format to download',
-                style: TextStyle(
-                  fontSize: rfs(context, 13),
-                  color: Colors.grey.shade600,
-                ),
-              ),
-              vSpace(context, 16),
-              ListTile(
-                contentPadding: EdgeInsets.symmetric(horizontal: rw(context, 8)),
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.red.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.picture_as_pdf, color: Colors.red),
-                ),
-                title: Text(
-                  'PDF Document (*.pdf)',
+                vSpace(context, 16),
+                Text(
+                  isIndo ? 'Pilih Format Ekspor' : 'Select Export Format',
                   style: TextStyle(
-                    fontSize: rfs(context, 15),
-                    fontWeight: FontWeight.w600,
+                    fontSize: rfs(context, 17),
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
                   ),
                 ),
-                subtitle: Text(
-                  isIndo ? 'Laporan ringkasan siap cetak' : 'Ready-to-print summary report',
-                  style: TextStyle(fontSize: rfs(context, 12), color: Colors.grey),
-                ),
-                trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                onTap: () {
-                  Navigator.pop(bottomSheetContext);
-                  _handleExport(context, lang, date, 'pdf');
-                },
-              ),
-              const Divider(),
-              ListTile(
-                contentPadding: EdgeInsets.symmetric(horizontal: rw(context, 8)),
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.green.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.table_chart, color: Colors.green),
-                ),
-                title: Text(
-                  'Excel Spreadsheet (*.xlsx)',
+                vSpace(context, 6),
+                Text(
+                  isIndo
+                      ? 'Pilih format file laporan ringkasan yang ingin diunduh'
+                      : 'Choose the summary report file format to download',
                   style: TextStyle(
-                    fontSize: rfs(context, 15),
-                    fontWeight: FontWeight.w600,
+                    fontSize: rfs(context, 13),
+                    color: Colors.grey.shade600,
                   ),
                 ),
-                subtitle: Text(
-                  isIndo ? 'Data lengkap dalam format spreadsheet' : 'Complete dataset in spreadsheet format',
-                  style: TextStyle(fontSize: rfs(context, 12), color: Colors.grey),
+                vSpace(context, 16),
+                Material(
+                  color: Colors.transparent,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.symmetric(horizontal: rw(context, 8)),
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.picture_as_pdf, color: Colors.red),
+                    ),
+                    title: Text(
+                      'PDF Document (*.pdf)',
+                      style: TextStyle(
+                        fontSize: rfs(context, 15),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      isIndo ? 'Laporan ringkasan siap cetak' : 'Ready-to-print summary report',
+                      style: TextStyle(fontSize: rfs(context, 12), color: Colors.grey),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                    onTap: () {
+                      Navigator.pop(bottomSheetContext);
+                      _handleExport(context, lang, date, 'pdf');
+                    },
+                  ),
                 ),
-                trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                onTap: () {
-                  Navigator.pop(bottomSheetContext);
-                  _handleExport(context, lang, date, 'xlsx');
-                },
-              ),
-            ],
+                const Divider(),
+                Material(
+                  color: Colors.transparent,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.symmetric(horizontal: rw(context, 8)),
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.green.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.table_chart, color: Colors.green),
+                    ),
+                    title: Text(
+                      'Excel Spreadsheet (*.xlsx)',
+                      style: TextStyle(
+                        fontSize: rfs(context, 15),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      isIndo ? 'Data lengkap dalam format spreadsheet' : 'Complete dataset in spreadsheet format',
+                      style: TextStyle(fontSize: rfs(context, 12), color: Colors.grey),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                    onTap: () {
+                      Navigator.pop(bottomSheetContext);
+                      _handleExport(context, lang, date, 'xlsx');
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
+    );
+  }
+
+  void _showExportSuccessNotification({
+    required String filePath,
+    required bool isIndo,
+  }) {
+    try {
+      OpenFilex.open(filePath);
+    } catch (e) {
+      debugPrint('OpenFilex auto-open error: $e');
+    }
+
+    Get.snackbar(
+      'Success',
+      isIndo ? 'Laporan ringkasan berhasil diunduh!' : 'Summary report downloaded successfully!',
+      titleText: const SizedBox.shrink(),
+      messageText: Text(
+        isIndo ? 'Laporan ringkasan berhasil diunduh!' : 'Summary report downloaded successfully!',
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+          fontSize: 14,
+        ),
+      ),
+      snackPosition: SnackPosition.TOP,
+      backgroundColor: Colors.green,
+      colorText: Colors.white,
+      duration: const Duration(seconds: 6),
+      mainButton: TextButton(
+        onPressed: () {
+          try {
+            OpenFilex.open(filePath);
+          } catch (e) {
+            debugPrint('OpenFilex manual open error: $e');
+          }
+        },
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.zero,
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          margin: const EdgeInsets.only(right: 8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            isIndo ? 'BUKA' : 'OPEN',
+            style: const TextStyle(
+              color: Colors.green,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showExportErrorNotification({
+    required String message,
+    required bool isIndo,
+  }) {
+    Get.snackbar(
+      '',
+      '',
+      titleText: const SizedBox.shrink(),
+      messageText: Text(
+        message.isNotEmpty
+            ? message
+            : (isIndo ? 'Gagal mengunduh laporan ringkasan' : 'Failed to download summary report'),
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+          fontSize: 14,
+        ),
+      ),
+      snackPosition: SnackPosition.TOP,
+      backgroundColor: Colors.red,
+      colorText: Colors.white,
+      duration: const Duration(seconds: 4),
     );
   }
 
@@ -2331,53 +2441,23 @@ class TodaySummaryPage extends StatelessWidget {
       );
 
       if (result.isSuccess && result.filePath != null) {
-        final filePath = result.filePath!;
-        try {
-          await OpenFilex.open(filePath);
-        } catch (e) {
-          debugPrint('OpenFilex error: $e');
-        }
-
-        final fileName = filePath.split(Platform.pathSeparator).last;
-        Get.snackbar(
-          'Success',
-          isIndo
-              ? 'Laporan $fileName berhasil diunduh!'
-              : 'Report $fileName downloaded successfully!',
-          messageText: Text(
-            isIndo ? 'Tersimpan di folder Download' : 'Saved to Download folder',
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-          ),
-          snackPosition: SnackPosition.TOP,
-          backgroundColor: Colors.green,
-          colorText: Colors.white,
-          duration: const Duration(seconds: 6),
-          mainButton: TextButton(
-            onPressed: () => OpenFilex.open(filePath),
-            child: Text(
-              isIndo ? 'BUKA' : 'OPEN',
-              style: const TextStyle(
-                color: Colors.yellowAccent,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        );
+        _showExportSuccessNotification(filePath: result.filePath!, isIndo: isIndo);
       } else {
         debugPrint('Export API failed: ${result.message}. Falling back to client-side exporter.');
         if (format == 'xlsx') {
           if (context.mounted) {
             await _exportSummaryToExcel(context, lang, date);
           }
+        } else if (format == 'pdf') {
+          if (context.mounted) {
+            await _exportSummaryToPdf(context, lang, date);
+          }
         } else {
-          Get.snackbar(
-            'Error',
-            result.message.isNotEmpty
+          _showExportErrorNotification(
+            message: result.message.isNotEmpty
                 ? result.message
                 : (isIndo ? 'Gagal mengekspor laporan' : 'Failed to export report'),
-            snackPosition: SnackPosition.TOP,
-            backgroundColor: Colors.red,
-            colorText: Colors.white,
+            isIndo: isIndo,
           );
         }
       }
@@ -2387,15 +2467,340 @@ class TodaySummaryPage extends StatelessWidget {
         if (context.mounted) {
           await _exportSummaryToExcel(context, lang, date);
         }
+      } else if (format == 'pdf') {
+        if (context.mounted) {
+          await _exportSummaryToPdf(context, lang, date);
+        }
       } else {
-        Get.snackbar(
-          'Error',
-          e.toString(),
-          snackPosition: SnackPosition.TOP,
-          backgroundColor: Colors.red,
-          colorText: Colors.white,
+        _showExportErrorNotification(
+          message: e.toString(),
+          isIndo: isIndo,
         );
       }
+    }
+  }
+
+  Future<void> _exportSummaryToPdf(
+    BuildContext context,
+    String lang,
+    DateTime date,
+  ) async {
+    final bool isIndo = lang == 'id';
+    final invitationController = _getInvitationController();
+    final alarmCtrl = Get.isRegistered<AlarmController>()
+        ? Get.find<AlarmController>()
+        : Get.put(AlarmController());
+
+    final formatDate = DateFormat('yyyy-MM-dd').format(date);
+    final String filename = 'summary_report_$formatDate.pdf';
+
+    try {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Text(isIndo ? "Mengekspor data ke PDF..." : "Exporting summary to PDF..."),
+            ],
+          ),
+          duration: const Duration(seconds: 1),
+        ),
+      );
+
+      final pdf = pw.Document();
+
+      // Gather Stats
+      final todayVisitorsList = invitationController.getTodayVisitors();
+      final overview = invitationController.dashboardOverview.value;
+      final kpi = overview?.kpiSummary;
+
+      final int totalTodayVisitors = kpi != null ? kpi.totalActiveVisitor : todayVisitorsList.length;
+      final int checkedInToday = kpi != null
+          ? kpi.totalInvitedCheckin
+          : todayVisitorsList.where((v) => v.visitorStatus.toLowerCase() == 'checkin' || v.visitorStatus.toLowerCase() == 'checkout').length;
+
+      final dateTickets = invitationController.approvalTickets.where((t) {
+        final itemDate = t.visitorPeriodStart;
+        if (itemDate == null) return false;
+        return itemDate.year == date.year && itemDate.month == date.month && itemDate.day == date.day;
+      }).toList();
+
+      final int awaitingApproval = kpi != null
+          ? kpi.totalPendingApproval
+          : dateTickets.where((t) => (t.approvalActorStatus ?? '').toLowerCase() == 'pending' || (t.approvalStatus ?? '').toLowerCase() == 'pending').length;
+
+      final dateInvitations = invitationController.allRawVisitors.where((item) {
+        if (item.flow.toLowerCase() == 'quickaccessvisit' ||
+            item.visitorStatus.toLowerCase() == 'undercreated' ||
+            (item.agenda.trim().isEmpty && item.visitorTypeName.trim().isEmpty) ||
+            item.visitorPeriodStart.year < 2000) {
+          return false;
+        }
+        final itemDate = item.visitorPeriodStart;
+        return itemDate.year == date.year && itemDate.month == date.month && itemDate.day == date.day;
+      }).toList();
+
+      final int activeInvitations = kpi != null
+          ? kpi.totalInvitedGuest
+          : dateInvitations.where((item) => !item.visitorPeriodEnd.isBefore(DateTime.now())).length;
+
+      final dateAlarms = alarmCtrl.alarms.where((alarm) {
+        final itemDate = alarm.createdAt;
+        return itemDate.year == date.year && itemDate.month == date.month && itemDate.day == date.day;
+      }).toList();
+
+      final int totalActiveAlarms = kpi != null ? kpi.totalAlarm : dateAlarms.length;
+
+      pdf.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(32),
+          build: (pw.Context pdfCtx) {
+            return [
+              // Header
+              pw.Header(
+                level: 0,
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          isIndo ? 'LAPORAN RINGKASAN HARIAN' : 'DAILY SUMMARY REPORT',
+                          style: pw.TextStyle(
+                            fontSize: 18,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColors.blue900,
+                          ),
+                        ),
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          '${isIndo ? 'Tanggal' : 'Date'}: $formatDate',
+                          style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                        ),
+                      ],
+                    ),
+                    pw.Text(
+                      'VMS Mobile',
+                      style: pw.TextStyle(
+                        fontSize: 14,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.grey600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 12),
+
+              // KPI Summary Boxes
+              pw.Row(
+                children: [
+                  pw.Expanded(
+                    child: pw.Container(
+                      padding: const pw.EdgeInsets.all(8),
+                      decoration: pw.BoxDecoration(
+                        color: PdfColors.blue50,
+                        border: pw.Border.all(color: PdfColors.blue200),
+                        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                      ),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(isIndo ? 'Visitor Hari Ini' : 'Visitor Today', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+                          pw.SizedBox(height: 4),
+                          pw.Text('$totalTodayVisitors', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold, color: PdfColors.blue800)),
+                          pw.Text('${isIndo ? 'Check-in' : 'Checked In'}: $checkedInToday', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  pw.SizedBox(width: 8),
+                  pw.Expanded(
+                    child: pw.Container(
+                      padding: const pw.EdgeInsets.all(8),
+                      decoration: pw.BoxDecoration(
+                        color: PdfColors.orange50,
+                        border: pw.Border.all(color: PdfColors.orange200),
+                        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                      ),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(isIndo ? 'Menunggu Approval' : 'Waiting Approval', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+                          pw.SizedBox(height: 4),
+                          pw.Text('$awaitingApproval', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold, color: PdfColors.orange800)),
+                          pw.Text('${isIndo ? 'Total Tiket' : 'Total Tickets'}: ${dateTickets.length}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  pw.SizedBox(width: 8),
+                  pw.Expanded(
+                    child: pw.Container(
+                      padding: const pw.EdgeInsets.all(8),
+                      decoration: pw.BoxDecoration(
+                        color: PdfColors.green50,
+                        border: pw.Border.all(color: PdfColors.green200),
+                        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                      ),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(isIndo ? 'Undangan Aktif' : 'Active Invitation', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+                          pw.SizedBox(height: 4),
+                          pw.Text('$activeInvitations', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold, color: PdfColors.green800)),
+                          pw.Text('${isIndo ? 'Total' : 'Total'}: ${dateInvitations.length}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  pw.SizedBox(width: 8),
+                  pw.Expanded(
+                    child: pw.Container(
+                      padding: const pw.EdgeInsets.all(8),
+                      decoration: pw.BoxDecoration(
+                        color: PdfColors.red50,
+                        border: pw.Border.all(color: PdfColors.red200),
+                        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                      ),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(isIndo ? 'Notifikasi Aktif' : 'Active Notification', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+                          pw.SizedBox(height: 4),
+                          pw.Text('$totalActiveAlarms', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold, color: PdfColors.red800)),
+                          pw.Text('${isIndo ? 'Alarm Hari Ini' : 'Today Alarms'}: ${dateAlarms.length}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 20),
+
+              // 1. Visitors Table
+              pw.Text(
+                isIndo ? '1. Daftar Visitor Hari Ini' : '1. Today Visitor List',
+                style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey800),
+              ),
+              pw.SizedBox(height: 6),
+              pw.TableHelper.fromTextArray(
+                headers: [
+                  'No',
+                  isIndo ? 'Nama Pengunjung' : 'Visitor Name',
+                  isIndo ? 'Instansi' : 'Organization',
+                  'Host',
+                  isIndo ? 'Waktu' : 'Schedule',
+                  'Status',
+                ],
+                data: todayVisitorsList.isEmpty
+                    ? [
+                        ['-', isIndo ? 'Tidak ada data visitor' : 'No visitor data', '-', '-', '-', '-']
+                      ]
+                    : todayVisitorsList.asMap().entries.map((entry) {
+                        final v = entry.value;
+                        final start = DateFormat('HH:mm').format(v.visitorPeriodStart);
+                        final end = DateFormat('HH:mm').format(v.visitorPeriodEnd);
+                        return [
+                          '${entry.key + 1}',
+                          v.visitorName.isNotEmpty ? v.visitorName : '-',
+                          v.visitorOrganizationName.isNotEmpty ? v.visitorOrganizationName : '-',
+                          v.hostName.isNotEmpty ? v.hostName : '-',
+                          '$start - $end',
+                          v.visitorStatus.isNotEmpty ? v.visitorStatus : '-',
+                        ];
+                      }).toList(),
+                headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                headerDecoration: const pw.BoxDecoration(color: PdfColors.blue700),
+                cellStyle: const pw.TextStyle(fontSize: 8),
+                cellHeight: 20,
+              ),
+              pw.SizedBox(height: 16),
+
+              // 2. Approvals Table
+              pw.Text(
+                isIndo ? '2. Daftar Permintaan Approval' : '2. Approval Requests',
+                style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey800),
+              ),
+              pw.SizedBox(height: 6),
+              pw.TableHelper.fromTextArray(
+                headers: [
+                  'No',
+                  'Agenda',
+                  'Host',
+                  'Period',
+                  'Status',
+                ],
+                data: dateTickets.isEmpty
+                    ? [
+                        ['-', isIndo ? 'Tidak ada permintaan approval' : 'No approval requests', '-', '-', '-']
+                      ]
+                    : dateTickets.asMap().entries.map((entry) {
+                        final t = entry.value;
+                        final start = t.visitorPeriodStart != null ? DateFormat('HH:mm').format(t.visitorPeriodStart!) : '-';
+                        final status = t.approvalStatus ?? t.approvalActorStatus ?? 'Pending';
+                        return [
+                          '${entry.key + 1}',
+                          t.agenda ?? '-',
+                          t.hostName ?? '-',
+                          start,
+                          status,
+                        ];
+                      }).toList(),
+                headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                headerDecoration: const pw.BoxDecoration(color: PdfColors.orange700),
+                cellStyle: const pw.TextStyle(fontSize: 8),
+                cellHeight: 20,
+              ),
+            ];
+          },
+        ),
+      );
+
+      final pdfBytes = await pdf.save();
+
+      String? path;
+      bool saveSuccess = false;
+
+      if (Platform.isAndroid) {
+        try {
+          final dir = Directory('/storage/emulated/0/Download');
+          if (await dir.exists()) {
+            final testPath = '${dir.path}/$filename';
+            final file = File(testPath);
+            await file.writeAsBytes(pdfBytes);
+            path = testPath;
+            saveSuccess = true;
+          }
+        } catch (e) {
+          debugPrint('Failed to save PDF to public Download folder: $e');
+        }
+      }
+
+      if (!saveSuccess) {
+        final dir = await getApplicationDocumentsDirectory();
+        path = '${dir.path}/$filename';
+        final file = File(path);
+        await file.writeAsBytes(pdfBytes);
+      }
+
+      _showExportSuccessNotification(filePath: path!, isIndo: isIndo);
+    } catch (e) {
+      debugPrint('Client PDF export failed: $e');
+      _showExportErrorNotification(
+        message: isIndo ? 'Gagal membuat laporan PDF' : 'Failed to generate PDF report',
+        isIndo: isIndo,
+      );
     }
   }
 
@@ -3079,94 +3484,17 @@ class TodaySummaryPage extends StatelessWidget {
         await file.writeAsBytes(fileBytes);
       }
 
-      // 6. Show Get.snackbar with OPEN button
-      Get.snackbar(
-        'Success',
-        isIndo ? 'Laporan ringkasan berhasil diunduh!' : 'Summary report downloaded successfully!',
-        messageText: Text(
-          isIndo ? 'Laporan ringkasan berhasil diunduh!' : 'Summary report downloaded successfully!',
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        titleText: const SizedBox.shrink(),
-        snackPosition: SnackPosition.TOP,
-        backgroundColor: Colors.green,
-        colorText: Colors.white,
-        duration: const Duration(seconds: 6),
-        mainButton: TextButton(
-          onPressed: () {
-            OpenFilex.open(path!);
-          },
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            margin: const EdgeInsets.only(right: 8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              isIndo ? 'BUKA' : 'OPEN',
-              style: const TextStyle(
-                color: Colors.green,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ),
-      );
-
-      // Auto open
-      OpenFilex.open(path!);
-
+      _showExportSuccessNotification(filePath: path!, isIndo: isIndo);
     } catch (e) {
       debugPrint("Unexpected error while exporting summary Excel: $e");
-      Get.snackbar(
-        'Error',
-        isIndo ? 'Gagal mengunduh laporan ringkasan' : 'Failed to download summary report',
-        messageText: Text(
-          isIndo ? 'Gagal mengunduh laporan ringkasan' : 'Failed to download summary report',
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        titleText: const SizedBox.shrink(),
-        snackPosition: SnackPosition.TOP,
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
+      _showExportErrorNotification(
+        message: isIndo ? 'Gagal mengunduh laporan ringkasan' : 'Failed to download summary report',
+        isIndo: isIndo,
       );
     }
   }
 
-  // --- REUSABLE WIDGETS ---
-  Widget _buildInfoBanner(BuildContext context, String text) {
-    return Container(
-      padding: EdgeInsets.all(rw(context, 12)),
-      decoration: BoxDecoration(
-        color: const Color(0xFFE3F2FD),
-        borderRadius: BorderRadius.circular(rw(context, 8)),
-        border: Border.all(color: const Color(0xFFBBDEFB)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.info_outline, color: Color(0xFF1976D2), size: 18),
-          hSpace(context, 8),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: rfs(context, 11),
-                color: const Color(0xFF0D47A1),
-                height: 1.3,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+
 }
 
 class _ActivityItem {

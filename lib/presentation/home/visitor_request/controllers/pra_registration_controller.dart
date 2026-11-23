@@ -1628,6 +1628,10 @@ class PraRegistrationController extends GetxController {
 
   // ── SUBMIT FORM ───────────────────────────────────────────────────────────
   Future<bool> submitForm() async {
+    if (isSubmitting.value) {
+      debugPrint('[submitForm] Blocked duplicate submission: already in progress.');
+      return false;
+    }
     final token = _token;
     if (token == null) {
       _showError('Autentikasi gagal. Silakan login kembali.');
@@ -1802,6 +1806,7 @@ class PraRegistrationController extends GetxController {
           final invCtrl = Get.find<InvitationController>();
           invCtrl.fetchOngoingInvitations(isSilent: true);
           invCtrl.fetchVisitorTodayCount();
+          invCtrl.fetchDashboardOverview(isSilent: true);
           invCtrl.triggerActivityRefresh();
         }
 

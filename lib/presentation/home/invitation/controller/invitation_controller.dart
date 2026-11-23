@@ -1840,10 +1840,12 @@ class InvitationController extends GetxController {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final dynamic data = response.data;
-        if (data is Map<String, dynamic>) {
+        final dynamic raw = response.data;
+        if (raw is Map) {
+          final data = Map<String, dynamic>.from(raw);
           final model = DashboardOverviewModel.fromJson(data);
           dashboardOverview.value = model;
+          dashboardOverviewError.value = '';
 
           // Update visitorTodayCount from API
           visitorTodayCount.value = model.kpiSummary.totalActiveVisitor;
@@ -1853,7 +1855,7 @@ class InvitationController extends GetxController {
           );
         } else {
           debugPrint(
-            '⚠️ [fetchDashboardOverview] 200 OK but body is not JSON map: ${data.runtimeType}',
+            '⚠️ [fetchDashboardOverview] 200 OK but body is not JSON map: ${raw.runtimeType}',
           );
         }
       } else if (response.data is Map &&
@@ -1922,14 +1924,35 @@ class InvitationController extends GetxController {
         if (response.data is List<int>) {
           final bytes = response.data as List<int>;
           if (bytes.isNotEmpty) {
-            final tempDir = await getTemporaryDirectory();
             final ext = format.toLowerCase().replaceAll('.', '');
-            final file =
-                File('${tempDir.path}/dashboard_summary_$dateStr.$ext');
-            await file.writeAsBytes(bytes, flush: true);
+            final filename = 'summary_report_$dateStr.$ext';
+            String targetPath = '';
+            bool saveSuccess = false;
+
+            if (Platform.isAndroid) {
+              try {
+                final dir = Directory('/storage/emulated/0/Download');
+                if (await dir.exists()) {
+                  targetPath = '${dir.path}/$filename';
+                  final file = File(targetPath);
+                  await file.writeAsBytes(bytes, flush: true);
+                  saveSuccess = true;
+                }
+              } catch (e) {
+                debugPrint('Failed to save export to public Download folder: $e');
+              }
+            }
+
+            if (!saveSuccess) {
+              final tempDir = await getTemporaryDirectory();
+              targetPath = '${tempDir.path}/$filename';
+              final file = File(targetPath);
+              await file.writeAsBytes(bytes, flush: true);
+            }
+
             return (
               isSuccess: true,
-              filePath: file.path,
+              filePath: targetPath,
               message: 'Export file saved successfully',
             );
           }

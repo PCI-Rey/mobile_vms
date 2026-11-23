@@ -22,10 +22,15 @@ import 'firebase_options.dart';
 
 // FCM Background message handler — MUST be top-level function
 @pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   debugPrint('🔔 [FCM] Background message: ${message.messageId}');
 }
+
+// Kept with entry-point annotation for backward-compatibility with cached native callback handles
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) =>
+    firebaseMessagingBackgroundHandler(message);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -67,7 +72,7 @@ void main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Set FCM background handler (must be before runApp)
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
   // Initialize Local Notification Service (non-fatal if fails)
   try {
