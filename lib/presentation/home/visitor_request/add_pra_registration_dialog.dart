@@ -833,6 +833,7 @@ class _Step2VisitorInfo extends StatelessWidget {
     required TextEditingController controller,
     required bool isOpen,
     required List<Map<String, dynamic>> items,
+    bool isLoading = false,
     required VoidCallback onToggleOpen,
     required ValueChanged<String> onChanged,
     required ValueChanged<Map<String, dynamic>> onSelect,
@@ -906,10 +907,12 @@ class _Step2VisitorInfo extends StatelessWidget {
         ),
 
         // Search results dropdown overlay box
-        if (isOpen)
+        if (isOpen) ...[
+          vSpace(context, 4),
           Material(
             color: Colors.white,
             borderRadius: BorderRadius.circular(8),
+            clipBehavior: Clip.antiAlias,
             elevation: 3,
             shadowColor: Colors.black.withValues(alpha: 0.12),
             child: Container(
@@ -918,14 +921,12 @@ class _Step2VisitorInfo extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: const Color(0xFFCBD5E1)),
               ),
-              child: items.isEmpty
+              child: isLoading && items.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
                       child: Center(
                         child: Text(
-                          controller.text.trim().isEmpty
-                              ? 'No visitors registered yet'
-                              : 'No visitors found matching "${controller.text.trim()}"',
+                          'Loading...',
                           style: TextStyle(
                             fontSize: rfs(context, 12),
                             color: const Color(0xFF94A3B8),
@@ -933,40 +934,64 @@ class _Step2VisitorInfo extends StatelessWidget {
                         ),
                       ),
                     )
-                  : ListView.separated(
-                      shrinkWrap: true,
-                      padding: EdgeInsets.zero,
-                      itemCount: items.take(15).length,
-                      separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                      itemBuilder: (ctx, i) {
-                        final it = items[i];
-                        final name = (it['name'] ?? it['visitor_name'] ?? '').toString();
-                        final email = (it['email'] ?? '').toString();
-                        final phone = (it['phone'] ?? '').toString();
+                  : items.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+                          child: Center(
+                            child: Text(
+                              controller.text.trim().isEmpty
+                                  ? 'No visitors registered yet'
+                                  : 'No results found matching "${controller.text.trim()}"',
+                              style: TextStyle(
+                                fontSize: rfs(context, 12),
+                                color: const Color(0xFF94A3B8),
+                              ),
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          shrinkWrap: true,
+                          padding: EdgeInsets.zero,
+                          itemCount: items.take(15).length,
+                          separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                          itemBuilder: (ctx, i) {
+                            final it = items[i];
+                            final name = (it['name'] ?? it['visitor_name'] ?? '').toString().trim();
+                            final email = (it['email'] ?? '').toString().trim();
+                            final phone = (it['phone'] ?? '').toString().trim();
+                            final subText = email.isNotEmpty ? email : phone;
 
-                        return ListTile(
-                          dense: true,
-                          title: Text(
-                            name,
-                            style: TextStyle(
-                              fontSize: rfs(ctx, 13),
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF0F172A),
-                            ),
-                          ),
-                          subtitle: Text(
-                            email.isNotEmpty ? email : phone,
-                            style: TextStyle(
-                              fontSize: rfs(ctx, 11),
-                              color: const Color(0xFF64748B),
-                            ),
-                          ),
-                          onTap: () => onSelect(it),
-                        );
-                      },
-                    ),
+                            return ListTile(
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: rw(ctx, 12),
+                                vertical: rh(ctx, 2),
+                              ),
+                              title: Text(
+                                name,
+                                style: TextStyle(
+                                  fontSize: rfs(ctx, 13),
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF0F172A),
+                                ),
+                              ),
+                              subtitle: subText.isNotEmpty
+                                  ? Text(
+                                      subText,
+                                      style: TextStyle(
+                                        fontSize: rfs(ctx, 11),
+                                        color: const Color(0xFF64748B),
+                                      ),
+                                    )
+                                  : null,
+                              onTap: () => onSelect(it),
+                            );
+                          },
+                        ),
             ),
           ),
+        ],
       ],
     );
   }
@@ -995,6 +1020,9 @@ class _Step2VisitorInfo extends StatelessWidget {
           controller: controller.singleSearchCtrl,
           isOpen: controller.singleIsSearchOpen.value,
           items: searchList,
+          isLoading: isEmployeeMode
+              ? controller.isLoadingEmployees.value
+              : controller.isLoadingVisitors.value,
           onToggleOpen: () {
             controller.singleIsSearchOpen.value = !controller.singleIsSearchOpen.value;
             controller.updateForm();
@@ -1449,6 +1477,9 @@ class _Step2VisitorInfo extends StatelessWidget {
           controller: v.searchCtrl,
           isOpen: v.isSearchOpen.value,
           items: searchList,
+          isLoading: isEmployeeMode
+              ? controller.isLoadingEmployees.value
+              : controller.isLoadingVisitors.value,
           onToggleOpen: () {
             v.isSearchOpen.value = !v.isSearchOpen.value;
             controller.updateForm();
@@ -2589,6 +2620,8 @@ class _Step4VehicleInfo extends StatelessWidget {
           children: [
             _buildRequiredNoticeBanner(context),
             vSpace(context, 14),
+            _buildParkingAvailabilityCard(context),
+            vSpace(context, 14),
             _buildGroupMemberTabs(
               context,
               controller: controller,
@@ -2707,6 +2740,8 @@ class _Step4VehicleInfo extends StatelessWidget {
         children: [
           _buildRequiredNoticeBanner(context),
           vSpace(context, 14),
+          _buildParkingAvailabilityCard(context),
+          vSpace(context, 14),
 
           // Will you be parking? / Is Driving
           _buildFieldLabel(context, isDrivingLabel, isRequired: true),
@@ -2803,6 +2838,220 @@ class _Step4VehicleInfo extends StatelessWidget {
         ],
       );
     });
+  }
+
+  Widget _buildParkingAvailabilityCard(BuildContext context) {
+    final isLoading = controller.isLoadingParkingSlots.value;
+    final slots = controller.availableParkingSlots.value;
+    final errorMsg = controller.parkingAvailabilityError.value;
+
+    final bool hasData = slots != null;
+    final bool isAvailable = slots != null && slots > 0;
+    final bool isFull = slots != null && slots <= 0;
+
+    final Color accentColor = isLoading
+        ? AppColors.primary500
+        : isAvailable
+            ? AppColors.primary600
+            : isFull
+                ? AppColors.error500
+                : const Color(0xFFD97706);
+
+    final Color iconBoxBg = isLoading
+        ? const Color(0xFFEFF6FF)
+        : hasData
+            ? accentColor
+            : const Color(0xFFFEF3C7);
+
+    final Color iconColor = isLoading
+        ? AppColors.primary500
+        : hasData
+            ? Colors.white
+            : const Color(0xFFD97706);
+
+    final String badgeText = isLoading
+        ? 'Checking'
+        : isAvailable
+            ? 'Available'
+            : isFull
+                ? 'Full'
+                : 'Unavailable';
+
+    final Color badgeBg = isLoading
+        ? const Color(0xFFEFF6FF)
+        : hasData
+            ? accentColor
+            : const Color(0xFFFEF3C7);
+
+    final Color badgeTextColor = isLoading
+        ? AppColors.primary600
+        : hasData
+            ? Colors.white
+            : const Color(0xFF92400E);
+
+    final String statusDesc = isLoading
+        ? 'Checking visitor parking slots...'
+        : isAvailable
+            ? 'Visitor parking slots available'
+            : isFull
+                ? 'Visitor parking slots full'
+                : (errorMsg.isNotEmpty
+                    ? errorMsg
+                    : 'Parking slot information unavailable');
+
+    return Container(
+      padding: EdgeInsets.all(rw(context, 14)),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(rw(context, 12)),
+        border: Border.all(
+          color: isFull
+              ? const Color(0xFFFECACA)
+              : const Color(0xFFE2E8F0),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header Row: Title + Status Pill
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Parking Availability',
+                style: GoogleFonts.inter(
+                  fontSize: rfs(context, 12.5),
+                  fontWeight: FontWeight.w500,
+                  color: const Color(0xFF475569),
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!isLoading && !hasData)
+                    InkWell(
+                      onTap: () => controller.fetchAvailableParkingSlots(force: true),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: EdgeInsets.all(rw(context, 4)),
+                        child: Icon(
+                          Icons.refresh_rounded,
+                          size: rw(context, 16),
+                          color: const Color(0xFF64748B),
+                        ),
+                      ),
+                    ),
+                  if (!isLoading && !hasData) hSpace(context, 4),
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: rw(context, 10),
+                      vertical: rh(context, 4),
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      badgeText,
+                      style: GoogleFonts.inter(
+                        fontSize: rfs(context, 11),
+                        fontWeight: FontWeight.w600,
+                        color: badgeTextColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          vSpace(context, 10),
+          // Body Row: P Icon Badge + Count & Description
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: rw(context, 44),
+                height: rw(context, 44),
+                decoration: BoxDecoration(
+                  color: iconBoxBg,
+                  borderRadius: BorderRadius.circular(rw(context, 10)),
+                ),
+                child: Center(
+                  child: isLoading
+                      ? SizedBox(
+                          width: rw(context, 20),
+                          height: rw(context, 20),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: accentColor,
+                          ),
+                        )
+                      : Container(
+                          width: rw(context, 24),
+                          height: rw(context, 24),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: iconColor,
+                              width: 1.8,
+                            ),
+                          ),
+                          child: Center(
+                            child: Text(
+                              'P',
+                              style: GoogleFonts.inter(
+                                fontSize: rfs(context, 13),
+                                fontWeight: FontWeight.w800,
+                                color: iconColor,
+                                height: 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              hSpace(context, 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (!isLoading) ...[
+                      Text(
+                        hasData ? '$slots' : '--',
+                        style: GoogleFonts.inter(
+                          fontSize: rfs(context, 22),
+                          fontWeight: FontWeight.w700,
+                          color: hasData ? accentColor : const Color(0xFF475569),
+                          height: 1.1,
+                        ),
+                      ),
+                      vSpace(context, 2),
+                    ],
+                    Text(
+                      statusDesc,
+                      style: GoogleFonts.inter(
+                        fontSize: rfs(context, 12),
+                        fontWeight: FontWeight.w400,
+                        color: isFull
+                            ? AppColors.error500
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }
 

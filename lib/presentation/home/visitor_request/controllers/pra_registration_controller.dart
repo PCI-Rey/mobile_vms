@@ -299,6 +299,12 @@ class PraRegistrationController extends GetxController {
   final RxString vehicleType = ''.obs;
   final vehiclePlateCtrl = TextEditingController();
 
+  // ── Step 4: Parking Slot Availability (GET /invitation-site/parking/available) ─
+  final RxBool isLoadingParkingSlots = false.obs;
+  final RxnInt availableParkingSlots = RxnInt(null);
+  final RxString parkingAvailabilityError = ''.obs;
+  String? _lastParkingQueryKey;
+
   // ── Step 5 & 6: Documents (Dynamic) ───────────────────────────────────────
   final Rx<UploadedFileData?> selfieImage = Rx<UploadedFileData?>(null);
   final Rx<UploadedFileData?> ktpImage = Rx<UploadedFileData?>(null);
@@ -492,6 +498,10 @@ class PraRegistrationController extends GetxController {
     isDriving.value = false;
     vehicleType.value = '';
     vehiclePlateCtrl.clear();
+    isLoadingParkingSlots.value = false;
+    availableParkingSlots.value = null;
+    parkingAvailabilityError.value = '';
+    _lastParkingQueryKey = null;
 
     selfieImage.value = null;
     ktpImage.value = null;
@@ -1104,6 +1114,9 @@ class PraRegistrationController extends GetxController {
       }
       currentStep.value = step;
       selectedGroupMemberIndex.value = 0;
+      if (hasVehicleStep && step == vehicleStepIndex) {
+        fetchAvailableParkingSlots();
+      }
     }
   }
 
@@ -1116,6 +1129,9 @@ class PraRegistrationController extends GetxController {
       }
       currentStep.value = next;
       selectedGroupMemberIndex.value = 0;
+      if (hasVehicleStep && next == vehicleStepIndex) {
+        fetchAvailableParkingSlots();
+      }
     }
   }
 
@@ -1255,6 +1271,7 @@ class PraRegistrationController extends GetxController {
             final parsed = rawList
                 .whereType<Map>()
                 .map((e) => Map<String, dynamic>.from(e))
+                .where((e) => (e['name'] ?? e['visitor_name'] ?? '').toString().trim().isNotEmpty)
                 .toList();
             _cachedAllVisitors = parsed;
             allVisitors.assignAll(parsed);
@@ -1264,6 +1281,7 @@ class PraRegistrationController extends GetxController {
         final parsed = resData
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
+            .where((e) => (e['name'] ?? e['visitor_name'] ?? '').toString().trim().isNotEmpty)
             .toList();
         _cachedAllVisitors = parsed;
         allVisitors.assignAll(parsed);
@@ -1295,7 +1313,10 @@ class PraRegistrationController extends GetxController {
           if (rawList is List) {
             _rawEmployees.clear();
             _rawEmployees.addAll(
-              rawList.whereType<Map>().map((e) => Map<String, dynamic>.from(e)),
+              rawList
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .where((e) => (e['name'] ?? '').toString().trim().isNotEmpty),
             );
             _cachedRawEmployees = List.from(_rawEmployees);
             employees.value = _rawEmployees
@@ -1310,7 +1331,10 @@ class PraRegistrationController extends GetxController {
       } else if (resData is List) {
         _rawEmployees.clear();
         _rawEmployees.addAll(
-          resData.whereType<Map>().map((e) => Map<String, dynamic>.from(e)),
+          resData
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .where((e) => (e['name'] ?? '').toString().trim().isNotEmpty),
         );
         _cachedRawEmployees = List.from(_rawEmployees);
         employees.value = _rawEmployees
@@ -1419,11 +1443,164 @@ class PraRegistrationController extends GetxController {
     }
   }
 
+  /// Fetch available parking slots for the selected site, visitor type, and visit schedule.
+  Future<void> fetchAvailableParkingSlots({bool force = false}) async {
+    final token = _token;
+    final preSite =
+        (visitorTypeRawDetail.value?['pre_site_id'] ?? '').toString().trim();
+    final effSiteId =
+        selectedSiteId.value.isNotEmpty ? selectedSiteId.value.trim() : preSite;
+    final effVisitorTypeId = selectedVisitorTypeId.value.trim();
+    final start = visitStart.value;
+    final end = visitEnd.value;
+
+    if (token == null ||
+        effSiteId.isEmpty ||
+        effVisitorTypeId.isEmpty ||
+        start == null ||
+        end == null) {
+      availableParkingSlots.value = null;
+      parkingAvailabilityError.value = '';
+      _lastParkingQueryKey = null;
+      return;
+    }
+
+    final startIso = start.toUtc().toIso8601String().substring(0, 19);
+    final endIso = end.toUtc().toIso8601String().substring(0, 19);
+    final queryKey = '$effSiteId|$effVisitorTypeId|$startIso|$endIso';
+
+    if (!force &&
+        _lastParkingQueryKey == queryKey &&
+        (isLoadingParkingSlots.value ||
+            availableParkingSlots.value != null ||
+            parkingAvailabilityError.value.isNotEmpty)) {
+      return;
+    }
+
+    _lastParkingQueryKey = queryKey;
+    isLoadingParkingSlots.value = true;
+    parkingAvailabilityError.value = '';
+    updateForm();
+
+    try {
+      final response = await _api.getAvailableParkingSlot(
+        token,
+        siteId: effSiteId,
+        visitorTypeId: effVisitorTypeId,
+        startDate: startIso,
+        endDate: endIso,
+      );
+
+      final resData = response.data;
+      if (response.statusCode == 200 && resData is Map) {
+        final parsedCount = _parseAvailableParkingSlots(resData);
+        if (parsedCount != null) {
+          availableParkingSlots.value = parsedCount;
+          parkingAvailabilityError.value = '';
+        } else {
+          availableParkingSlots.value = null;
+          parkingAvailabilityError.value =
+              (resData['msg'] ?? resData['message'] ?? 'Unable to parse parking slots')
+                  .toString();
+        }
+      } else if (response.statusCode == 200 && (resData is num || resData is List)) {
+        final parsedCount = _parseAvailableParkingSlots(resData);
+        availableParkingSlots.value = parsedCount;
+        parkingAvailabilityError.value = '';
+      } else {
+        availableParkingSlots.value = null;
+        if (resData is Map) {
+          parkingAvailabilityError.value =
+              (resData['msg'] ?? resData['message'] ?? 'Parking info unavailable')
+                  .toString();
+        } else {
+          parkingAvailabilityError.value =
+              'Parking info unavailable (${response.statusCode ?? '-'})';
+        }
+      }
+    } catch (e) {
+      debugPrint('fetchAvailableParkingSlots error: $e');
+      availableParkingSlots.value = null;
+      parkingAvailabilityError.value = 'Failed to load parking availability';
+    } finally {
+      isLoadingParkingSlots.value = false;
+      updateForm();
+    }
+  }
+
+  int? _parseAvailableParkingSlots(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    if (raw is String) return int.tryParse(raw.trim());
+
+    if (raw is List) {
+      if (raw.isEmpty) return 0;
+      final first = raw.first;
+      if (first is Map) {
+        // Count items flagged available if status/availability key exists; else total items.
+        final hasAvailFlag = first.containsKey('is_available') ||
+            first.containsKey('available') ||
+            first.containsKey('isAvailable');
+        if (hasAvailFlag) {
+          return raw.where((e) {
+            if (e is! Map) return false;
+            return e['is_available'] == true ||
+                e['available'] == true ||
+                e['isAvailable'] == true;
+          }).length;
+        }
+      }
+      return raw.length;
+    }
+
+    if (raw is Map) {
+      final collection = raw['collection'] ?? raw['data'] ?? raw['result'];
+      if (collection != null && collection != raw) {
+        final nested = _parseAvailableParkingSlots(collection);
+        if (nested != null) return nested;
+      }
+
+      const candidateKeys = [
+        'available_slots',
+        'available_slot',
+        'available',
+        'total_available',
+        'slot_available',
+        'remaining_slots',
+        'remaining',
+        'quota',
+        'count',
+        'slots',
+        'slot',
+        'total',
+      ];
+      for (final key in candidateKeys) {
+        if (raw.containsKey(key) && raw[key] != null) {
+          final v = raw[key];
+          if (v is num) return v.toInt();
+          if (v is String) {
+            final parsed = int.tryParse(v.trim());
+            if (parsed != null) return parsed;
+          }
+        }
+      }
+
+      if (raw['is_available'] == false || raw['is_full'] == true) {
+        return 0;
+      }
+    }
+
+    return null;
+  }
+
   List<Map<String, dynamic>> getFilteredEmployees([String? query]) {
     final q = (query ?? singleSearchCtrl.text).toLowerCase().trim();
-    if (q.isEmpty) return _rawEmployees.toList();
     return _rawEmployees.where((e) {
-      final name = (e['name'] ?? '').toString().toLowerCase();
+      final rawName = (e['name'] ?? '').toString().trim();
+      if (rawName.isEmpty) return false;
+      if (q.isEmpty) return true;
+      final name = rawName.toLowerCase();
       final email = (e['email'] ?? '').toString().toLowerCase();
       final phone = (e['phone'] ?? '').toString().toLowerCase();
       return name.contains(q) || email.contains(q) || phone.contains(q);
@@ -1432,9 +1609,11 @@ class PraRegistrationController extends GetxController {
 
   List<Map<String, dynamic>> getFilteredVisitors([String? query]) {
     final q = (query ?? singleSearchCtrl.text).toLowerCase().trim();
-    if (q.isEmpty) return allVisitors.toList();
     return allVisitors.where((v) {
-      final name = (v['name'] ?? v['visitor_name'] ?? '').toString().toLowerCase();
+      final rawName = (v['name'] ?? v['visitor_name'] ?? '').toString().trim();
+      if (rawName.isEmpty) return false;
+      if (q.isEmpty) return true;
+      final name = rawName.toLowerCase();
       final email = (v['email'] ?? '').toString().toLowerCase();
       final phone = (v['phone'] ?? '').toString().toLowerCase();
       return name.contains(q) || email.contains(q) || phone.contains(q);

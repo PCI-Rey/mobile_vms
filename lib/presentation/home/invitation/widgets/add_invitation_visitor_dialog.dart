@@ -162,6 +162,7 @@ class _AddInvitationVisitorDialogState
             final parsed = rawList
                 .whereType<Map>()
                 .map((e) => Map<String, dynamic>.from(e))
+                .where((e) => (e['name'] ?? e['visitor_name'] ?? '').toString().trim().isNotEmpty)
                 .toList();
             _cachedVisitors = parsed;
             if (mounted) {
@@ -175,6 +176,7 @@ class _AddInvitationVisitorDialogState
         final parsed = resData
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
+            .where((e) => (e['name'] ?? e['visitor_name'] ?? '').toString().trim().isNotEmpty)
             .toList();
         _cachedVisitors = parsed;
         if (mounted) {
@@ -223,9 +225,11 @@ class _AddInvitationVisitorDialogState
     if (index >= _visitors.length) return [];
     final v = _visitors[index];
     final q = v.searchCtrl.text.toLowerCase().trim();
-    if (q.isEmpty) return _allVisitors;
     return _allVisitors.where((item) {
-      final name = (item['name'] ?? item['visitor_name'] ?? '').toString().toLowerCase();
+      final rawName = (item['name'] ?? item['visitor_name'] ?? '').toString().trim();
+      if (rawName.isEmpty) return false;
+      if (q.isEmpty) return true;
+      final name = rawName.toLowerCase();
       final email = (item['email'] ?? '').toString().toLowerCase();
       final phone = (item['phone'] ?? '').toString().toLowerCase();
       return name.contains(q) || email.contains(q) || phone.contains(q);
@@ -2675,6 +2679,7 @@ class _AddInvitationVisitorDialogState
           Material(
             color: Colors.white,
             borderRadius: BorderRadius.circular(8),
+            clipBehavior: Clip.antiAlias,
             elevation: 3,
             shadowColor: Colors.black.withValues(alpha: 0.12),
             child: Container(
@@ -2688,7 +2693,7 @@ class _AddInvitationVisitorDialogState
                       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
                       child: Center(
                         child: Text(
-                          'Loading visitors...',
+                          'Loading...',
                           style: TextStyle(
                             fontSize: rfs(context, 12),
                             color: const Color(0xFF94A3B8),
@@ -2703,7 +2708,7 @@ class _AddInvitationVisitorDialogState
                             child: Text(
                               controller.text.trim().isEmpty
                                   ? 'No visitors registered yet'
-                                  : 'No visitors found matching "${controller.text.trim()}"',
+                                  : 'No results found matching "${controller.text.trim()}"',
                               style: TextStyle(
                                 fontSize: rfs(context, 12),
                                 color: const Color(0xFF94A3B8),
@@ -2719,12 +2724,18 @@ class _AddInvitationVisitorDialogState
                               const Divider(height: 1, color: Color(0xFFF1F5F9)),
                           itemBuilder: (ctx, i) {
                             final it = items[i];
-                            final name = (it['name'] ?? it['visitor_name'] ?? '').toString();
-                            final email = (it['email'] ?? '').toString();
-                            final phone = (it['phone'] ?? '').toString();
+                            final name = (it['name'] ?? it['visitor_name'] ?? '').toString().trim();
+                            final email = (it['email'] ?? '').toString().trim();
+                            final phone = (it['phone'] ?? '').toString().trim();
+                            final subText = email.isNotEmpty ? email : phone;
 
                             return ListTile(
                               dense: true,
+                              visualDensity: VisualDensity.compact,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: rw(ctx, 12),
+                                vertical: rh(ctx, 2),
+                              ),
                               title: Text(
                                 name,
                                 style: TextStyle(
@@ -2733,13 +2744,15 @@ class _AddInvitationVisitorDialogState
                                   color: const Color(0xFF0F172A),
                                 ),
                               ),
-                              subtitle: Text(
-                                email.isNotEmpty ? email : phone,
-                                style: TextStyle(
-                                  fontSize: rfs(ctx, 11),
-                                  color: const Color(0xFF64748B),
-                                ),
-                              ),
+                              subtitle: subText.isNotEmpty
+                                  ? Text(
+                                      subText,
+                                      style: TextStyle(
+                                        fontSize: rfs(ctx, 11),
+                                        color: const Color(0xFF64748B),
+                                      ),
+                                    )
+                                  : null,
                               onTap: () => onSelect(it),
                             );
                           },

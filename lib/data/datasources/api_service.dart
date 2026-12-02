@@ -571,6 +571,33 @@ class ApiService {
     }
   }
 
+  /// GET /api/invitation-site/parking/available
+  Future<Response> getAvailableParkingSlot(
+    String token, {
+    required String siteId,
+    required String visitorTypeId,
+    required String startDate,
+    required String endDate,
+  }) async {
+    try {
+      final response = await _dio.get(
+        '/$pathApi/invitation-site/parking/available',
+        queryParameters: {
+          'site-id': siteId,
+          'visitor-type-id': visitorTypeId,
+          'start-date': startDate,
+          'end-date': endDate,
+        },
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return response;
+    } on DioException catch (e) {
+      debugPrint('Dio Error getAvailableParkingSlot: ${e.message}');
+      if (e.response != null) return e.response!;
+      rethrow;
+    }
+  }
+
   Future<Response> getVisitorTypeById(String token, String id) async {
     try {
       final response = await _dio.get(
