@@ -1,6 +1,5 @@
 // ignore_for_file: unused_import, unused_local_variable, unused_element, use_build_context_synchronously, sized_box_for_whitespace, unnecessary_underscores, unnecessary_import, unnecessary_null_comparison, curly_braces_in_flow_control_structures, unused_element_parameter, deprecated_member_use
 import 'dart:convert';
-import 'dart:developer' as dev;
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -301,9 +300,13 @@ class PraRegistrationController extends GetxController {
 
   // ── Step 4: Parking Slot Availability (GET /invitation-site/parking/available) ─
   final RxBool isLoadingParkingSlots = false.obs;
+  final RxBool hasCheckedParkingSlots = false.obs;
   final RxnInt availableParkingSlots = RxnInt(null);
   final RxString parkingAvailabilityError = ''.obs;
   String? _lastParkingQueryKey;
+
+  bool get isParkingAvailable =>
+      availableParkingSlots.value != null && availableParkingSlots.value! > 0;
 
   // ── Step 5 & 6: Documents (Dynamic) ───────────────────────────────────────
   final Rx<UploadedFileData?> selfieImage = Rx<UploadedFileData?>(null);
@@ -499,6 +502,7 @@ class PraRegistrationController extends GetxController {
     vehicleType.value = '';
     vehiclePlateCtrl.clear();
     isLoadingParkingSlots.value = false;
+    hasCheckedParkingSlots.value = false;
     availableParkingSlots.value = null;
     parkingAvailabilityError.value = '';
     _lastParkingQueryKey = null;
@@ -792,6 +796,56 @@ class PraRegistrationController extends GetxController {
     return '';
   }
 
+  List<Map<String, String>> parseMultipleOptions(List<dynamic>? rawOptions) {
+    if (rawOptions == null) return [];
+    return rawOptions
+        .map((opt) {
+          if (opt is Map) {
+            final value = (opt['value'] ?? opt['name'] ?? '').toString().trim();
+            final name = (opt['name'] ?? opt['value'] ?? '').toString().trim();
+            return {'value': value, 'name': name};
+          }
+          final s = opt.toString().trim();
+          return {'value': s, 'name': s};
+        })
+        .where((m) => m['value']!.isNotEmpty)
+        .toList();
+  }
+
+  String resolveOptionValue(List<dynamic>? rawOptions, String rawValue) {
+    final options = parseMultipleOptions(rawOptions);
+    final trimmed = rawValue.trim();
+    if (trimmed.isEmpty || options.isEmpty) return trimmed;
+    final lower = trimmed.toLowerCase();
+    for (final opt in options) {
+      if (opt['value']!.toLowerCase() == lower || opt['name']!.toLowerCase() == lower) {
+        return opt['value']!;
+      }
+    }
+    return trimmed;
+  }
+
+  List<dynamic>? _getVisitorInfoRawOptions(String targetRemarks) {
+    final target = targetRemarks.toLowerCase().trim();
+    for (final f in getVisitorInfoFormFields()) {
+      final r = (f['remarks'] ?? '').toString().toLowerCase().trim();
+      if (r == target) {
+        return f['multiple_option_fields'] as List<dynamic>?;
+      }
+    }
+    return null;
+  }
+
+  void _applyDefaultMultipleOptionsToMap(Map<String, TextEditingController> ctrls) {
+    for (final f in getVisitorInfoFormFields()) {
+      final r = (f['remarks'] ?? '').toString().toLowerCase().trim();
+      final options = parseMultipleOptions(f['multiple_option_fields'] as List<dynamic>?);
+      if (options.isNotEmpty) {
+        ctrls.putIfAbsent(r, () => TextEditingController()).text = options.first['value']!;
+      }
+    }
+  }
+
   void onSingleSelect(Map<String, dynamic> item) {
     singleSelectedData.value = item;
     singleIsSearchOpen.value = false;
@@ -805,9 +859,16 @@ class PraRegistrationController extends GetxController {
       item['company'],
     );
     identityIdCtrl.text = (item['identity_id'] ?? item['indentity_id'] ?? '').toString();
-    final idType = item['identity_type'] ?? item['identityType'] ?? item['IdentityType'];
-    if (idType != null && idType.toString().isNotEmpty) {
-      singleExtraControllers.putIfAbsent('identity_type', () => TextEditingController()).text = idType.toString();
+    final idType = item['identity_type_id'] ??
+        item['identity_type'] ??
+        item['identityType'] ??
+        item['IdentityType'];
+    if (idType != null && idType.toString().trim().isNotEmpty) {
+      final resolved = resolveOptionValue(
+        _getVisitorInfoRawOptions('identity_type'),
+        idType.toString(),
+      );
+      singleExtraControllers.putIfAbsent('identity_type', () => TextEditingController()).text = resolved;
     }
     updateForm();
   }
@@ -823,6 +884,7 @@ class PraRegistrationController extends GetxController {
     for (final c in singleExtraControllers.values) {
       c.clear();
     }
+    _applyDefaultMultipleOptionsToMap(singleExtraControllers);
     updateForm();
   }
 
@@ -841,9 +903,16 @@ class PraRegistrationController extends GetxController {
       item['company'],
     );
     v.identityCtrl.text = (item['identity_id'] ?? item['indentity_id'] ?? '').toString();
-    final idType = item['identity_type'] ?? item['identityType'] ?? item['IdentityType'];
-    if (idType != null && idType.toString().isNotEmpty) {
-      v.extraControllers.putIfAbsent('identity_type', () => TextEditingController()).text = idType.toString();
+    final idType = item['identity_type_id'] ??
+        item['identity_type'] ??
+        item['identityType'] ??
+        item['IdentityType'];
+    if (idType != null && idType.toString().trim().isNotEmpty) {
+      final resolved = resolveOptionValue(
+        _getVisitorInfoRawOptions('identity_type'),
+        idType.toString(),
+      );
+      v.extraControllers.putIfAbsent('identity_type', () => TextEditingController()).text = resolved;
     }
     updateForm();
   }
@@ -861,6 +930,7 @@ class PraRegistrationController extends GetxController {
     for (final c in v.extraControllers.values) {
       c.clear();
     }
+    _applyDefaultMultipleOptionsToMap(v.extraControllers);
     updateForm();
   }
 
@@ -868,6 +938,7 @@ class PraRegistrationController extends GetxController {
     final entry = GroupWalkInVisitorEntry();
     final defaultRole = getDefaultVisitorRole();
     entry.role.value = defaultRole;
+    _applyDefaultMultipleOptionsToMap(entry.extraControllers);
     groupVisitors.add(entry);
     selectedGroupMemberIndex.value = groupVisitors.length - 1;
     updateForm();
@@ -1060,6 +1131,9 @@ class PraRegistrationController extends GetxController {
 
   bool get isStep4Valid {
     if (isGroup.value == true) {
+      final anyDriving = groupVisitors.any((v) => v.isDriving.value);
+      if (!anyDriving) return true;
+      if (!hasCheckedParkingSlots.value || !isParkingAvailable) return false;
       for (final v in groupVisitors) {
         if (v.isDriving.value) {
           if (v.vehicleType.value.isEmpty) return false;
@@ -1070,11 +1144,11 @@ class PraRegistrationController extends GetxController {
       }
       return true;
     } else {
-      if (isDriving.value) {
-        if (vehicleType.value.isEmpty) return false;
-        if (!isBicycle(vehicleType.value) && vehiclePlateCtrl.text.trim().isEmpty) {
-          return false;
-        }
+      if (!isDriving.value) return true;
+      if (!hasCheckedParkingSlots.value || !isParkingAvailable) return false;
+      if (vehicleType.value.isEmpty) return false;
+      if (!isBicycle(vehicleType.value) && vehiclePlateCtrl.text.trim().isEmpty) {
+        return false;
       }
       return true;
     }
@@ -1115,7 +1189,7 @@ class PraRegistrationController extends GetxController {
       currentStep.value = step;
       selectedGroupMemberIndex.value = 0;
       if (hasVehicleStep && step == vehicleStepIndex) {
-        fetchAvailableParkingSlots();
+        invalidateStaleParkingCheck();
       }
     }
   }
@@ -1130,7 +1204,7 @@ class PraRegistrationController extends GetxController {
       currentStep.value = next;
       selectedGroupMemberIndex.value = 0;
       if (hasVehicleStep && next == vehicleStepIndex) {
-        fetchAvailableParkingSlots();
+        invalidateStaleParkingCheck();
       }
     }
   }
@@ -1227,21 +1301,10 @@ class PraRegistrationController extends GetxController {
           resolvePreSite(preSite);
         }
 
-        // Initialize default values for multiple option fields (e.g. identity_type: NIK)
-        final infoFields = getVisitorInfoFormFields();
-        for (final f in infoFields) {
-          final r = (f['remarks'] ?? '').toString().toLowerCase().trim();
-          final rawOptions = f['multiple_option_fields'] as List<dynamic>? ?? [];
-          final options = rawOptions
-              .map((opt) => (opt is Map ? opt['name'] ?? opt['value'] : opt).toString())
-              .where((s) => s.isNotEmpty)
-              .toList();
-          if (options.isNotEmpty) {
-            singleExtraControllers.putIfAbsent(r, () => TextEditingController()).text = options.first;
-            for (final v in groupVisitors) {
-              v.extraControllers.putIfAbsent(r, () => TextEditingController()).text = options.first;
-            }
-          }
+        // Initialize default values for multiple option fields (store backend UUID/value, e.g. identity_type)
+        _applyDefaultMultipleOptionsToMap(singleExtraControllers);
+        for (final v in groupVisitors) {
+          _applyDefaultMultipleOptionsToMap(v.extraControllers);
         }
       }
     } catch (e) {
@@ -1443,6 +1506,37 @@ class PraRegistrationController extends GetxController {
     }
   }
 
+  String? _buildCurrentParkingQueryKey() {
+    final preSite =
+        (visitorTypeRawDetail.value?['pre_site_id'] ?? '').toString().trim();
+    final effSiteId =
+        selectedSiteId.value.isNotEmpty ? selectedSiteId.value.trim() : preSite;
+    final effVisitorTypeId = selectedVisitorTypeId.value.trim();
+    final start = visitStart.value;
+    final end = visitEnd.value;
+    if (effSiteId.isEmpty ||
+        effVisitorTypeId.isEmpty ||
+        start == null ||
+        end == null) {
+      return null;
+    }
+    final startIso = start.toUtc().toIso8601String().substring(0, 19);
+    final endIso = end.toUtc().toIso8601String().substring(0, 19);
+    return '$effSiteId|$effVisitorTypeId|$startIso|$endIso';
+  }
+
+  /// Clear previously checked parking availability if site, type, or schedule changed.
+  void invalidateStaleParkingCheck() {
+    final currentKey = _buildCurrentParkingQueryKey();
+    if (_lastParkingQueryKey != null && _lastParkingQueryKey != currentKey) {
+      hasCheckedParkingSlots.value = false;
+      availableParkingSlots.value = null;
+      parkingAvailabilityError.value = '';
+      _lastParkingQueryKey = null;
+      updateForm();
+    }
+  }
+
   /// Fetch available parking slots for the selected site, visitor type, and visit schedule.
   Future<void> fetchAvailableParkingSlots({bool force = false}) async {
     final token = _token;
@@ -1459,6 +1553,7 @@ class PraRegistrationController extends GetxController {
         effVisitorTypeId.isEmpty ||
         start == null ||
         end == null) {
+      hasCheckedParkingSlots.value = false;
       availableParkingSlots.value = null;
       parkingAvailabilityError.value = '';
       _lastParkingQueryKey = null;
@@ -1471,9 +1566,7 @@ class PraRegistrationController extends GetxController {
 
     if (!force &&
         _lastParkingQueryKey == queryKey &&
-        (isLoadingParkingSlots.value ||
-            availableParkingSlots.value != null ||
-            parkingAvailabilityError.value.isNotEmpty)) {
+        (isLoadingParkingSlots.value || hasCheckedParkingSlots.value)) {
       return;
     }
 
@@ -1492,6 +1585,7 @@ class PraRegistrationController extends GetxController {
       );
 
       final resData = response.data;
+      hasCheckedParkingSlots.value = true;
       if (response.statusCode == 200 && resData is Map) {
         final parsedCount = _parseAvailableParkingSlots(resData);
         if (parsedCount != null) {
@@ -1520,6 +1614,7 @@ class PraRegistrationController extends GetxController {
       }
     } catch (e) {
       debugPrint('fetchAvailableParkingSlots error: $e');
+      hasCheckedParkingSlots.value = true;
       availableParkingSlots.value = null;
       parkingAvailabilityError.value = 'Failed to load parking availability';
     } finally {
@@ -1562,6 +1657,8 @@ class PraRegistrationController extends GetxController {
       }
 
       const candidateKeys = [
+        'total_available_slot',
+        'total_available_visitor_slot',
         'available_slots',
         'available_slot',
         'available',
@@ -1684,7 +1781,7 @@ class PraRegistrationController extends GetxController {
       for (var s in sectionsRaw) {
         if (s is! Map) continue;
         final sec = Map<String, dynamic>.from(s);
-        final secId = sec['id']?.toString() ?? '';
+        final secId = (sec['id'] ?? sec['Id'])?.toString() ?? '';
         final secSort = sec['sort'] ?? 0;
         final secName = sec['name']?.toString() ?? '';
         final secStatus = sec['status'] ?? 0;
@@ -1779,7 +1876,10 @@ class PraRegistrationController extends GetxController {
                   ? null
                   : (vehiclePlate.trim().isNotEmpty ? vehiclePlate.trim() : null);
             } else {
-              formItem['answer_text'] = extraCtrls[remarks]?.text.trim() ?? '';
+              final rawAnswer = extraCtrls[remarks]?.text.trim() ?? '';
+              formItem['answer_text'] = (multiOpts is List && multiOpts.isNotEmpty)
+                  ? resolveOptionValue(multiOpts, rawAnswer)
+                  : rawAnswer;
             }
           }
 
@@ -1932,7 +2032,17 @@ class PraRegistrationController extends GetxController {
         };
       }
 
-      dev.log('=== SUBMIT PAYLOAD ===\n${jsonEncode(body)}', name: 'Invitation');
+      final payloadJson = jsonEncode(body);
+      debugPrint('=== SUBMIT PAYLOAD ===');
+      const chunkSize = 800;
+      for (int i = 0; i < payloadJson.length; i += chunkSize) {
+        debugPrint(
+          payloadJson.substring(
+            i,
+            i + chunkSize > payloadJson.length ? payloadJson.length : i + chunkSize,
+          ),
+        );
+      }
 
       final response = (isGroup.value == true)
           ? await _api.submitNewVisitGroup(token, body)
