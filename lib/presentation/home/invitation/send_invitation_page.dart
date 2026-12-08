@@ -3116,51 +3116,51 @@ class InvitationDetailSheetState extends State<InvitationDetailSheet> {
                         ),
                       ),
                     ),
-                    hSpace(context, 8),
-                    GestureDetector(
-                      onTap: () {
-                        final eid = selectedItem.transactionVisitorId.isNotEmpty
-                            ? selectedItem.transactionVisitorId
-                            : (widget.item.transactionVisitorId.isNotEmpty
-                                ? widget.item.transactionVisitorId
-                                : (widget.item.id.isNotEmpty
-                                    ? widget.item.id
-                                    : selectedItem.id));
-                        HistoryApprovalModal.show(
-                          context,
-                          entityId: eid,
-                          fallbackTitle: selectedItem.agenda.isNotEmpty
-                              ? 'Agenda: ${selectedItem.agenda}'
-                              : null,
-                        );
-                      },
-                      child: Container(
-                        width: rw(context, 34),
-                        height: rw(context, 34),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F1FB),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: const Color(0xFFCCE0F5),
-                            width: 1,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(
-                                0xFF005596,
-                              ).withValues(alpha: 0.06),
-                              blurRadius: 4,
-                              offset: const Offset(0, 1.5),
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          Icons.history_rounded,
-                          size: rw(context, 17),
-                          color: const Color(0xFF005596),
-                        ),
-                      ),
-                    ),
+                    // hSpace(context, 8),
+                    // GestureDetector(
+                    //   onTap: () {
+                    //     final eid = selectedItem.transactionVisitorId.isNotEmpty
+                    //         ? selectedItem.transactionVisitorId
+                    //         : (widget.item.transactionVisitorId.isNotEmpty
+                    //             ? widget.item.transactionVisitorId
+                    //             : (widget.item.id.isNotEmpty
+                    //                 ? widget.item.id
+                    //                 : selectedItem.id));
+                    //     HistoryApprovalModal.show(
+                    //       context,
+                    //       entityId: eid,
+                    //       fallbackTitle: selectedItem.agenda.isNotEmpty
+                    //           ? 'Agenda: ${selectedItem.agenda}'
+                    //           : null,
+                    //     );
+                    //   },
+                    //   child: Container(
+                    //     width: rw(context, 34),
+                    //     height: rw(context, 34),
+                    //     decoration: BoxDecoration(
+                    //       color: const Color(0xFFE8F1FB),
+                    //       shape: BoxShape.circle,
+                    //       border: Border.all(
+                    //         color: const Color(0xFFCCE0F5),
+                    //         width: 1,
+                    //       ),
+                    //       boxShadow: [
+                    //         BoxShadow(
+                    //           color: const Color(
+                    //             0xFF005596,
+                    //           ).withValues(alpha: 0.06),
+                    //           blurRadius: 4,
+                    //           offset: const Offset(0, 1.5),
+                    //         ),
+                    //       ],
+                    //     ),
+                    //     child: Icon(
+                    //       Icons.history_rounded,
+                    //       size: rw(context, 17),
+                    //       color: const Color(0xFF005596),
+                    //     ),
+                    //   ),
+                    // ),
                     // hSpace(context, 8),
                     // if (_loadingGroupVisitors) ...[
                     //   Container(
@@ -3499,8 +3499,8 @@ class InvitationDetailSheetState extends State<InvitationDetailSheet> {
                                     ],
                               isExpired: expired,
                             ),
-                            vSpace(context, 12),
-                            _buildHistoryApprovalCard(context, visitor),
+                            // vSpace(context, 12),
+                            // _buildHistoryApprovalCard(context, visitor),
                             if (!_isFullDetail) ...[
                               vSpace(context, 16),
                               // 2. Visit Period
