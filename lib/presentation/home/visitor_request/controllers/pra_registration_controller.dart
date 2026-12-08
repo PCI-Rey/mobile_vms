@@ -1037,6 +1037,19 @@ class PraRegistrationController extends GetxController {
     return true;
   }
 
+  static const int minIdentityLength = 16;
+
+  static bool isIdentityTooShort(String rawValue) {
+    final len = rawValue.trim().length;
+    return len > 0 && len < minIdentityLength;
+  }
+
+  static bool _isIdentityIdValid(String rawValue, {required bool isMandatory}) {
+    final len = rawValue.trim().length;
+    if (isMandatory) return len >= minIdentityLength;
+    return len == 0 || len >= minIdentityLength;
+  }
+
   bool get isStep2Valid {
     final fields = getVisitorInfoFormFields();
     if (isGroup.value == true) {
@@ -1045,14 +1058,19 @@ class PraRegistrationController extends GetxController {
       for (final v in groupVisitors) {
         for (final f in fields) {
           final isMandatory = f['mandatory'] == true;
-          if (!isMandatory) continue;
           final remarks = (f['remarks'] ?? '').toString().toLowerCase().trim();
+          if (remarks == 'identity_id' || remarks == 'indentity_id') {
+            if (!_isIdentityIdValid(v.identityCtrl.text, isMandatory: isMandatory)) {
+              return false;
+            }
+            continue;
+          }
+          if (!isMandatory) continue;
           if (remarks == 'is_employee' && v.isEmployee.value == null) return false;
           if (remarks == 'name' && v.fullNameCtrl.text.trim().isEmpty) return false;
           if (remarks == 'email' && (v.emailCtrl.text.trim().isEmpty || !v.emailCtrl.text.contains('@'))) return false;
           if (remarks == 'phone' && v.phoneCtrl.text.trim().isEmpty) return false;
           if ((remarks == 'organization' || remarks == 'company') && v.orgCtrl.text.trim().isEmpty) return false;
-          if ((remarks == 'identity_id' || remarks == 'indentity_id') && v.identityCtrl.text.trim().isEmpty) return false;
           if (remarks == 'visitor_role' || remarks == 'role') {
             if (v.role.value.isEmpty) return false;
           }
@@ -1077,14 +1095,19 @@ class PraRegistrationController extends GetxController {
     } else {
       for (final f in fields) {
         final isMandatory = f['mandatory'] == true;
-        if (!isMandatory) continue;
         final remarks = (f['remarks'] ?? '').toString().toLowerCase().trim();
+        if (remarks == 'identity_id' || remarks == 'indentity_id') {
+          if (!_isIdentityIdValid(identityIdCtrl.text, isMandatory: isMandatory)) {
+            return false;
+          }
+          continue;
+        }
+        if (!isMandatory) continue;
         if (remarks == 'is_employee' && isEmployee.value == null) return false;
         if (remarks == 'name' && nameCtrl.text.trim().isEmpty) return false;
         if (remarks == 'email' && (emailCtrl.text.trim().isEmpty || !emailCtrl.text.contains('@'))) return false;
         if (remarks == 'phone' && phoneCtrl.text.trim().isEmpty) return false;
         if ((remarks == 'organization' || remarks == 'company') && organizationCtrl.text.trim().isEmpty) return false;
-        if ((remarks == 'identity_id' || remarks == 'indentity_id') && identityIdCtrl.text.trim().isEmpty) return false;
         if (remarks == 'visitor_role' || remarks == 'role') {
           if (selectedVisitorRole.value.isEmpty) return false;
         }

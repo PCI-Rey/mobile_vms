@@ -3716,7 +3716,8 @@ Widget _buildIdentityIdField(
     valueListenable: textController,
     builder: (context, value, _) {
       final trimmed = value.text.trim();
-      final showShortWarning = trimmed.isNotEmpty && trimmed.length < 16;
+      const minLen = PraRegistrationController.minIdentityLength;
+      final showShortWarning = PraRegistrationController.isIdentityTooShort(trimmed);
 
       return Padding(
         padding: EdgeInsets.only(bottom: rh(context, 14)),
@@ -3751,7 +3752,7 @@ Widget _buildIdentityIdField(
                           hSpace(context, 5),
                           Expanded(
                             child: Text(
-                              '$label must be at least 16 characters (${trimmed.length}/16)',
+                              '$label must be at least $minLen characters (${trimmed.length}/$minLen)',
                               style: GoogleFonts.inter(
                                 fontSize: rfs(context, 11.5),
                                 fontWeight: FontWeight.w500,
