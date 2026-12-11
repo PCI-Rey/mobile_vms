@@ -318,18 +318,21 @@ class _ApprovalDetailModalState extends State<ApprovalDetailModal> {
                                     ),
                                     vSpace(context, 4),
                                     Text(
-                                      ticket.visitorPeriodEnd != null
-                                          ? DateFormat(
-                                              'dd MMMM yyyy',
-                                            ).format(ticket.visitorPeriodEnd!)
-                                          : '-',
+                                      formatPeriodEnd(
+                                        ticket.visitorPeriodEnd,
+                                        pattern: 'dd MMMM yyyy',
+                                        start: ticket.visitorPeriodStart,
+                                      ),
                                       style: TextStyle(
                                         fontSize: rfs(context, 12),
                                         fontWeight: FontWeight.w700,
                                         color: Colors.black87,
                                       ),
                                     ),
-                                    if (ticket.visitorPeriodEnd != null)
+                                    if (!isInvalidPeriodEnd(
+                                      ticket.visitorPeriodEnd,
+                                      start: ticket.visitorPeriodStart,
+                                    ))
                                       Text(
                                         DateFormat(
                                           'HH:mm',

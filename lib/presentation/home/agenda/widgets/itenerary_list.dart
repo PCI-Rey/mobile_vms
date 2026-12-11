@@ -294,9 +294,7 @@ class _IteneraryListState extends State<IteneraryList> {
     final startStr = start != null
         ? DateFormat('dd MMMM yyyy, HH:mm').format(start)
         : '-';
-    final endStr = end != null
-        ? DateFormat('dd MMMM yyyy, HH:mm').format(end)
-        : '-';
+    final endStr = formatPeriodEnd(end, start: start);
 
     final isPending =
         ticket.approvalActorStatus?.toLowerCase() == 'pending' ||

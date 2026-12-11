@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../../core/helper/format_date.dart';
 import '../../../core/helper/responsive_helper.dart';
 import '../controllers/guest_home_controller.dart';
 import '../../parking/as_guest/parking_map_webview_page.dart';
@@ -793,12 +794,19 @@ class _WebVisitorCodeCardState extends State<WebVisitorCodeCard> {
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('dd MMMM yyyy, HH:mm');
 
-    final String visitStartStr = widget.item.visitorPeriodStart != null
-        ? dateFormat.format(widget.item.visitorPeriodStart)
+    final DateTime? visitStartDt = widget.item.visitorPeriodStart is DateTime
+        ? widget.item.visitorPeriodStart as DateTime
+        : null;
+    final DateTime? visitEndDt = widget.item.visitorPeriodEnd is DateTime
+        ? widget.item.visitorPeriodEnd as DateTime
+        : null;
+    final String visitStartStr = visitStartDt != null
+        ? dateFormat.format(visitStartDt)
         : '-';
-    final String visitEndStr = widget.item.visitorPeriodEnd != null
-        ? dateFormat.format(widget.item.visitorPeriodEnd)
-        : '-';
+    final String visitEndStr = formatPeriodEnd(
+      visitEndDt,
+      start: visitStartDt,
+    );
 
     return RepaintBoundary(
       key: _cardRepaintKey,

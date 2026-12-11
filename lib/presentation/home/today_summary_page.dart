@@ -1307,7 +1307,11 @@ class _TodaySummaryPageState extends State<TodaySummaryPage> {
             ? invitation.invitedByName
             : (invitation.host.trim().isNotEmpty ? invitation.host : '-'));
     final startStr = DateFormat('dd MMM, HH:mm').format(invitation.visitorPeriodStart);
-    final endStr = DateFormat('HH:mm').format(invitation.visitorPeriodEnd);
+    final endStr = formatPeriodEnd(
+      invitation.visitorPeriodEnd,
+      pattern: 'HH:mm',
+      start: invitation.visitorPeriodStart,
+    );
 
     return Container(
       padding: EdgeInsets.symmetric(
@@ -1843,7 +1847,11 @@ class _TodaySummaryPageState extends State<TodaySummaryPage> {
           icon: Icons.logout,
           titleIndo: 'Visitor Check-out',
           titleEng: 'Visitor Check-out',
-          time: DateFormat('HH:mm').format(v.visitorPeriodEnd),
+          time: formatPeriodEnd(
+            v.visitorPeriodEnd,
+            pattern: 'HH:mm',
+            start: v.visitorPeriodStart,
+          ),
           subtitle: v.visitorName,
           timestamp: v.visitorPeriodEnd,
         ));
@@ -2710,7 +2718,11 @@ class _TodaySummaryPageState extends State<TodaySummaryPage> {
                     : todayVisitorsList.asMap().entries.map((entry) {
                         final v = entry.value;
                         final start = DateFormat('HH:mm').format(v.visitorPeriodStart);
-                        final end = DateFormat('HH:mm').format(v.visitorPeriodEnd);
+                        final end = formatPeriodEnd(
+                          v.visitorPeriodEnd,
+                          pattern: 'HH:mm',
+                          start: v.visitorPeriodStart,
+                        );
                         return [
                           '${entry.key + 1}',
                           v.visitorName.isNotEmpty ? v.visitorName : '-',
@@ -2932,7 +2944,11 @@ class _TodaySummaryPageState extends State<TodaySummaryPage> {
             icon: Icons.logout,
             titleIndo: 'Visitor Check-out',
             titleEng: 'Visitor Check-out',
-            time: DateFormat('HH:mm').format(v.visitorPeriodEnd),
+            time: formatPeriodEnd(
+              v.visitorPeriodEnd,
+              pattern: 'HH:mm',
+              start: v.visitorPeriodStart,
+            ),
             subtitle: v.visitorName,
             timestamp: v.visitorPeriodEnd,
           ));
@@ -3197,7 +3213,11 @@ class _TodaySummaryPageState extends State<TodaySummaryPage> {
         int no = 1;
         for (final v in todayVisitorsList) {
           final start = DateFormat('yyyy-MM-dd HH:mm').format(v.visitorPeriodStart);
-          final end = DateFormat('yyyy-MM-dd HH:mm').format(v.visitorPeriodEnd);
+          final end = formatPeriodEnd(
+            v.visitorPeriodEnd,
+            pattern: 'yyyy-MM-dd HH:mm',
+            start: v.visitorPeriodStart,
+          );
           final org = v.visitorOrganizationName.isNotEmpty ? v.visitorOrganizationName : '-';
           final hostDept = v.hostOrganizationName.isNotEmpty ? v.hostOrganizationName : '-';
           final agenda = v.agenda.isNotEmpty ? v.agenda : '-';
@@ -3284,7 +3304,11 @@ class _TodaySummaryPageState extends State<TodaySummaryPage> {
           final ticketId = t.ticketId ?? '';
           final String visName = invitationController.ticketVisitorNames[ticketId] ?? t.hostName ?? '-';
           final start = t.visitorPeriodStart != null ? DateFormat('yyyy-MM-dd HH:mm').format(t.visitorPeriodStart!) : '-';
-          final end = t.visitorPeriodEnd != null ? DateFormat('yyyy-MM-dd HH:mm').format(t.visitorPeriodEnd!) : '-';
+          final end = formatPeriodEnd(
+            t.visitorPeriodEnd,
+            pattern: 'yyyy-MM-dd HH:mm',
+            start: t.visitorPeriodStart,
+          );
           final hostDept = t.hostOrganizationName ?? '-';
           final status = t.approvalActorStatus ?? t.approvalStatus ?? 'Pending';
 
@@ -3364,7 +3388,11 @@ class _TodaySummaryPageState extends State<TodaySummaryPage> {
         int no = 1;
         for (final inv in dateInvitations) {
           final start = DateFormat('yyyy-MM-dd HH:mm').format(inv.visitorPeriodStart);
-          final end = DateFormat('yyyy-MM-dd HH:mm').format(inv.visitorPeriodEnd);
+          final end = formatPeriodEnd(
+            inv.visitorPeriodEnd,
+            pattern: 'yyyy-MM-dd HH:mm',
+            start: inv.visitorPeriodStart,
+          );
           final status = inv.visitorPeriodEnd.isBefore(DateTime.now()) ? 'Expired' : 'Active';
 
           writeCell(sheet3, 0, s3Row, xl.IntCellValue(no++), normalCenter);

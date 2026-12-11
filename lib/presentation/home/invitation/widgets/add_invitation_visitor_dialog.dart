@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:shimmer/shimmer.dart';
 
 import '../../../../core/constants/colors.dart';
+import '../../../../core/helper/format_date.dart';
 import '../../../../core/helper/responsive_helper.dart';
 import '../../../../data/datasources/api_service.dart';
 import '../../../../data/datasources/hive_service.dart';
@@ -1708,7 +1709,12 @@ class _AddInvitationVisitorDialogState
         _buildFieldLabel(context, 'Visit End'),
         vSpace(context, 6),
         _buildReadOnlyField(
-          value: _formatDateTime(widget.item.visitorPeriodEnd),
+          value: formatPeriodEnd(
+            widget.item.visitorPeriodEnd,
+            pattern: 'EEEE, dd MMMM yyyy, HH:mm',
+            start: widget.item.visitorPeriodStart,
+            locale: 'id_ID',
+          ),
           trailingIcon: Icons.calendar_today_outlined,
         ),
         vSpace(context, 8),

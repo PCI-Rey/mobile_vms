@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../../core/helper/format_date.dart';
 import '../../../core/helper/responsive_helper.dart';
 import '../../auth/controller/language_controller.dart';
 import '../controllers/guest_home_controller.dart';
@@ -245,12 +246,20 @@ class AccessPassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('dd MMM yyyy, HH:mm');
 
-    final String startStr = item.visitorPeriodStart != null
-        ? dateFormat.format(item.visitorPeriodStart)
+    final DateTime? startDt = item.visitorPeriodStart is DateTime
+        ? item.visitorPeriodStart as DateTime
+        : null;
+    final DateTime? endDt = item.visitorPeriodEnd is DateTime
+        ? item.visitorPeriodEnd as DateTime
+        : null;
+    final String startStr = startDt != null
+        ? dateFormat.format(startDt)
         : '-';
-    final String endStr = item.visitorPeriodEnd != null
-        ? dateFormat.format(item.visitorPeriodEnd)
-        : '-';
+    final String endStr = formatPeriodEnd(
+      endDt,
+      pattern: 'dd MMM yyyy, HH:mm',
+      start: startDt,
+    );
 
     final String agenda = (item.agenda != null &&
             item.agenda.toString().trim().isNotEmpty)

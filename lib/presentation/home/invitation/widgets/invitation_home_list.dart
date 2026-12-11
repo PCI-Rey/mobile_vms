@@ -386,7 +386,10 @@ class _InvitationHomeListState extends State<InvitationHomeList> {
                           context,
                           Icons.logout_outlined,
                           'Period End',
-                          DateFormat('dd MMMM yyyy, HH:mm').format(item.visitorPeriodEnd),
+                          formatPeriodEnd(
+                            item.visitorPeriodEnd,
+                            start: item.visitorPeriodStart,
+                          ),
                           color: isExpired ? Colors.red.shade600 : null,
                         ),
                       ),

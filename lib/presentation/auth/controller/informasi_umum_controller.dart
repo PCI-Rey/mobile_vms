@@ -651,7 +651,14 @@ class InformasiUmumController extends GetxController {
       }
     }
     visitStartController.text = _formatUtcToLocal(rawStart);
-    visitEndController.text = _formatUtcToLocal(rawEnd);
+    visitEndController.text = (rawEnd != null &&
+            rawEnd.trim().isNotEmpty &&
+            isInvalidPeriodEnd(
+              visitEndDateTime.value,
+              start: visitStartDateTime.value,
+            ))
+        ? '-'
+        : _formatUtcToLocal(rawEnd);
 
     // Prefill Step 3: Vehicle
     isDriving.value = collection?['is_driving'] ?? false;

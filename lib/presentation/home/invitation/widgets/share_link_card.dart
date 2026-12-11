@@ -169,23 +169,19 @@ class ShareLinkCard extends StatelessWidget {
     }
 
     String formatPeriod(String? startStr, String? endStr) {
-      if (startStr == null || endStr == null) return '-';
+      if (startStr == null) return '-';
       try {
-        String normStart = startStr;
-        if (!normStart.endsWith('Z') && !normStart.contains('+')) {
-          normStart = '${normStart.replaceFirst(' ', 'T')}Z';
-        }
-        String normEnd = endStr;
-        if (!normEnd.endsWith('Z') && !normEnd.contains('+')) {
-          normEnd = '${normEnd.replaceFirst(' ', 'T')}Z';
-        }
-        final start = DateTime.parse(normStart).toLocal();
-        final end = DateTime.parse(normEnd).toLocal();
+        final start = parseApiUtcToLocal(startStr);
+        if (start == null) return '-';
+        final end = parseApiUtcToLocal(endStr);
 
         final dateFmt = DateFormat('dd MMMM yyyy');
         final timeFmt = DateFormat('HH:mm');
 
-        if (start.year == end.year && start.month == end.month && start.day == end.day) {
+        if (isInvalidPeriodEnd(end, start: start)) {
+          return '${dateFmt.format(start)} ${timeFmt.format(start)} - -';
+        }
+        if (start.year == end!.year && start.month == end.month && start.day == end.day) {
           return '${dateFmt.format(start)} ${timeFmt.format(start)} - ${timeFmt.format(end)}';
         } else {
           return '${dateFmt.format(start)} ${timeFmt.format(start)} - ${dateFmt.format(end)} ${timeFmt.format(end)}';

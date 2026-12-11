@@ -1095,9 +1095,7 @@ class _ApprovalCard extends StatelessWidget {
     final startStr = start != null
         ? DateFormat('dd MMMM yyyy, HH:mm').format(start)
         : '-';
-    final endStr = end != null
-        ? DateFormat('dd MMMM yyyy, HH:mm').format(end)
-        : '-';
+    final endStr = formatPeriodEnd(end, start: start);
 
     return GestureDetector(
       onTap: () => ApprovalDetailModal.show(context, ticket),
@@ -1419,9 +1417,7 @@ class _RejectedCard extends StatelessWidget {
     final startStr = start != null
         ? DateFormat('dd MMMM yyyy, HH:mm').format(start)
         : '-';
-    final endStr = end != null
-        ? DateFormat('dd MMMM yyyy, HH:mm').format(end)
-        : '-';
+    final endStr = formatPeriodEnd(end, start: start);
 
     return GestureDetector(
       onTap: () => ApprovalDetailModal.show(context, ticket),

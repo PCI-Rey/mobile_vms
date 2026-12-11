@@ -145,7 +145,11 @@ class VisitSummaryCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        DateFormat('HH:mm').format(item.visitorPeriodEnd),
+                        formatPeriodEnd(
+                          item.visitorPeriodEnd,
+                          pattern: 'HH:mm',
+                          start: item.visitorPeriodStart,
+                        ),
                         style: TextStyle(
                           color: Colors.grey,
                           fontSize: rfs(context, 13),

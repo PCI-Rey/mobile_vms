@@ -208,7 +208,14 @@ class _AccessPassDialogState extends State<AccessPassDialog> {
                                   'EEEE, dd MMMM yyyy',
                                   'en',
                                 ).format(item.visitorPeriodStart);
-                                final timeStr = '${DateFormat('HH:mm', 'en').format(item.visitorPeriodStart)} - ${DateFormat('HH:mm', 'en').format(item.visitorPeriodEnd)}';
+                                final endTimeStr = formatPeriodEnd(
+                                  item.visitorPeriodEnd,
+                                  pattern: 'HH:mm',
+                                  start: item.visitorPeriodStart,
+                                  locale: 'en',
+                                );
+                                final timeStr =
+                                    '${DateFormat('HH:mm', 'en').format(item.visitorPeriodStart)} - $endTimeStr';
 
                                 return SingleChildScrollView(
                                   child: RepaintBoundary(

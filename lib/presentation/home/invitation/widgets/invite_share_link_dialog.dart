@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/helper/format_date.dart';
 import '../../../../core/helper/responsive_helper.dart';
 import '../controller/invitation_controller.dart';
 
@@ -441,10 +442,11 @@ class _InviteShareLinkDialogState extends State<InviteShareLinkDialog>
               }
 
               final String start = formatDateTime(
-                widget.item['visitor_period_start'],
+                widget.item['visitor_period_start']?.toString(),
               );
-              final String end = formatDateTime(
-                widget.item['visitor_period_end'],
+              final String end = formatPeriodEndString(
+                widget.item['visitor_period_end']?.toString(),
+                startStr: widget.item['visitor_period_start']?.toString(),
               );
 
               final String shareText =

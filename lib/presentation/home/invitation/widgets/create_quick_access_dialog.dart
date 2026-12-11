@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../../data/datasources/hive_service.dart';
+import '../../../../core/helper/format_date.dart';
 import '../../../../core/helper/responsive_helper.dart';
 import '../controller/invitation_controller.dart';
 
@@ -135,25 +136,32 @@ class _CreateQuickAccessDialogState extends State<CreateQuickAccessDialog> {
       }
 
       // 6. Duration
-      final differenceMinutes = model.visitorPeriodEnd
-          .difference(model.visitorPeriodStart)
-          .inMinutes;
-      final durationOptions = [10, 15, 30, 60, 120];
-      if (durationOptions.contains(differenceMinutes)) {
-        selectedDuration = differenceMinutes;
-      } else if (differenceMinutes > 0) {
-        int closest = durationOptions.first;
-        int minDiff = (differenceMinutes - closest).abs();
-        for (final opt in durationOptions) {
-          final diff = (differenceMinutes - opt).abs();
-          if (diff < minDiff) {
-            minDiff = diff;
-            closest = opt;
-          }
-        }
-        selectedDuration = closest;
-      } else {
+      if (isInvalidPeriodEnd(
+        model.visitorPeriodEnd,
+        start: model.visitorPeriodStart,
+      )) {
         selectedDuration = 30;
+      } else {
+        final differenceMinutes = model.visitorPeriodEnd
+            .difference(model.visitorPeriodStart)
+            .inMinutes;
+        final durationOptions = [10, 15, 30, 60, 120];
+        if (durationOptions.contains(differenceMinutes)) {
+          selectedDuration = differenceMinutes;
+        } else if (differenceMinutes > 0) {
+          int closest = durationOptions.first;
+          int minDiff = (differenceMinutes - closest).abs();
+          for (final opt in durationOptions) {
+            final diff = (differenceMinutes - opt).abs();
+            if (diff < minDiff) {
+              minDiff = diff;
+              closest = opt;
+            }
+          }
+          selectedDuration = closest;
+        } else {
+          selectedDuration = 30;
+        }
       }
     }
   }

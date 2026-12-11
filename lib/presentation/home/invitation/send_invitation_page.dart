@@ -927,9 +927,10 @@ class _SendInvitationPageState extends State<SendInvitationPage>
                                         context,
                                         Icons.logout_outlined,
                                         'Period End',
-                                        DateFormat(
-                                          'dd MMMM yyyy, HH:mm',
-                                        ).format(item.visitorPeriodEnd),
+                                        formatPeriodEnd(
+                                          item.visitorPeriodEnd,
+                                          start: item.visitorPeriodStart,
+                                        ),
                                         color: isExpired
                                             ? Colors.red.shade600
                                             : null,
@@ -1376,9 +1377,10 @@ class _SendInvitationPageState extends State<SendInvitationPage>
                                         context,
                                         Icons.logout_outlined,
                                         'Period End',
-                                        DateFormat(
-                                          'dd MMMM yyyy, HH:mm',
-                                        ).format(item.visitorPeriodEnd),
+                                        formatPeriodEnd(
+                                          item.visitorPeriodEnd,
+                                          start: item.visitorPeriodStart,
+                                        ),
                                         color: isExpired
                                             ? Colors.red.shade600
                                             : null,
@@ -2688,9 +2690,10 @@ class InvitationDetailSheetState extends State<InvitationDetailSheet> {
                       pw.Expanded(
                         child: pdfField(
                           'Period End',
-                          DateFormat(
-                            'dd MMMM yyyy, HH:mm',
-                          ).format(model.visitorPeriodEnd),
+                          formatPeriodEnd(
+                            model.visitorPeriodEnd,
+                            start: model.visitorPeriodStart,
+                          ),
                         ),
                       ),
                     ],
@@ -3599,8 +3602,11 @@ class InvitationDetailSheetState extends State<InvitationDetailSheet> {
                                             ),
                                             vSpace(context, 4),
                                             Text(
-                                              DateFormat('dd MMMM yyyy').format(
+                                              formatPeriodEnd(
                                                 visitor.visitorPeriodEnd,
+                                                pattern: 'dd MMMM yyyy',
+                                                start:
+                                                    visitor.visitorPeriodStart,
                                               ),
                                               style: TextStyle(
                                                 fontSize: rfs(context, 12),
@@ -3610,17 +3616,21 @@ class InvitationDetailSheetState extends State<InvitationDetailSheet> {
                                                     : Colors.black87,
                                               ),
                                             ),
-                                            Text(
-                                              DateFormat('HH:mm').format(
-                                                visitor.visitorPeriodEnd,
+                                            if (!isInvalidPeriodEnd(
+                                              visitor.visitorPeriodEnd,
+                                              start: visitor.visitorPeriodStart,
+                                            ))
+                                              Text(
+                                                DateFormat('HH:mm').format(
+                                                  visitor.visitorPeriodEnd,
+                                                ),
+                                                style: TextStyle(
+                                                  fontSize: rfs(context, 12),
+                                                  color: expired
+                                                      ? Colors.red.shade400
+                                                      : Colors.grey.shade600,
+                                                ),
                                               ),
-                                              style: TextStyle(
-                                                fontSize: rfs(context, 12),
-                                                color: expired
-                                                    ? Colors.red.shade400
-                                                    : Colors.grey.shade600,
-                                              ),
-                                            ),
                                           ],
                                         ),
                                       ),

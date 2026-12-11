@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../../core/helper/format_date.dart';
 import '../../../../data/datasources/api_service.dart';
 import '../../../../data/datasources/hive_service.dart';
 import '../../../../data/models/visitor_type_model.dart';
@@ -592,28 +593,52 @@ class PraRegistrationController extends GetxController {
     return 'Visitor';
   }
 
-  Map<String, dynamic>? getIsDrivingField() {
-    final sectionsRaw = visitorTypeRawDetail.value?['section_page_visitor_types'] as List<dynamic>?;
-    if (sectionsRaw != null && sectionsRaw.isNotEmpty) {
-      for (final s in sectionsRaw) {
-        if (s is! Map) continue;
-        final sec = Map<String, dynamic>.from(s);
-        final forms = [
-          ...((sec['visit_form'] as List<dynamic>?) ?? []),
-          ...((sec['pra_form'] as List<dynamic>?) ?? []),
-        ];
-        for (final f in forms) {
-          if (f is! Map) continue;
-          final field = Map<String, dynamic>.from(f);
-          final remarks = (field['remarks'] ?? '').toString().toLowerCase().trim();
-          if (remarks == 'is_driving') {
-            return field;
-          }
+  Map<String, dynamic>? _findSectionFormField(List<String> remarkCandidates) {
+    final sectionsRaw =
+        visitorTypeRawDetail.value?['section_page_visitor_types'] as List<dynamic>?;
+    if (sectionsRaw == null || sectionsRaw.isEmpty) return null;
+    final targets = remarkCandidates.map((r) => r.toLowerCase().trim()).toSet();
+    for (final s in sectionsRaw) {
+      if (s is! Map) continue;
+      final sec = Map<String, dynamic>.from(s);
+      final forms = [
+        ...((sec['visit_form'] as List<dynamic>?) ?? const []),
+        ...((sec['pra_form'] as List<dynamic>?) ?? const []),
+        ...((sec['form'] as List<dynamic>?) ?? const []),
+      ];
+      for (final f in forms) {
+        if (f is! Map) continue;
+        final field = Map<String, dynamic>.from(f);
+        final remarks = (field['remarks'] ?? '').toString().toLowerCase().trim();
+        if (targets.contains(remarks)) {
+          return field;
         }
       }
     }
     return null;
   }
+
+  String _resolveFieldLabel(Map<String, dynamic>? field, String fallback) {
+    final longText = (field?['long_display_text'] ?? '').toString().trim();
+    if (longText.isNotEmpty) return longText;
+    final shortName = (field?['short_name'] ?? '').toString().trim();
+    if (shortName.isNotEmpty) return shortName;
+    return fallback;
+  }
+
+  bool _isFieldEnabled(Map<String, dynamic>? field) {
+    if (field == null) return false;
+    return field['is_enable'] != false;
+  }
+
+  Map<String, dynamic>? getIsDrivingField() =>
+      _findSectionFormField(const ['is_driving']);
+
+  Map<String, dynamic>? getVehicleTypeField() =>
+      _findSectionFormField(const ['vehicle_id', 'vehicle_type']);
+
+  Map<String, dynamic>? getVehiclePlateField() =>
+      _findSectionFormField(const ['vehicle_plate']);
 
   List<Map<String, String>> getIsDrivingOptions() {
     final field = getIsDrivingField();
@@ -637,62 +662,60 @@ class PraRegistrationController extends GetxController {
       });
       return list;
     }
-    return [
+    return const [
       {'value': 'true', 'name': 'Yes, Parking'},
       {'value': 'false', 'name': 'No, Drop Off (Passenger)'},
     ];
   }
 
-  String getIsDrivingLabel() {
+  String getIsDrivingLabel() =>
+      _resolveFieldLabel(getIsDrivingField(), 'Will you be parking?');
+
+  String getVehicleTypeLabel() =>
+      _resolveFieldLabel(getVehicleTypeField(), 'Vehicle Type');
+
+  String getVehiclePlateLabel() =>
+      _resolveFieldLabel(getVehiclePlateField(), 'License Plate Number');
+
+  bool isIsDrivingFieldMandatory() {
     final field = getIsDrivingField();
-    final longText = (field?['long_display_text'] ?? '').toString().trim();
-    if (longText.isNotEmpty) return longText;
-    final shortName = (field?['short_name'] ?? '').toString().trim();
-    if (shortName.isNotEmpty) return shortName;
-    return 'Will you be parking?';
+    if (field == null) return canParking;
+    if (field['mandatory'] is bool) return field['mandatory'] as bool;
+    return true;
+  }
+
+  bool isVehicleTypeFieldEnabled() =>
+      _isFieldEnabled(getVehicleTypeField()) && getVehicleTypeOptions().isNotEmpty;
+
+  bool isVehiclePlateFieldEnabled() => _isFieldEnabled(getVehiclePlateField());
+
+  bool isVehicleTypeFieldMandatory({required bool isCurrentlyParking}) {
+    if (!isVehicleTypeFieldEnabled()) return false;
+    if (canParking && isCurrentlyParking) return true;
+    return getVehicleTypeField()?['mandatory'] == true;
+  }
+
+  bool isVehiclePlateFieldMandatory({required bool isCurrentlyParking}) {
+    if (!isVehiclePlateFieldEnabled()) return false;
+    if (canParking && isCurrentlyParking) return true;
+    return getVehiclePlateField()?['mandatory'] == true;
   }
 
   List<Map<String, String>> getVehicleTypeOptions() {
-    final sectionsRaw = visitorTypeRawDetail.value?['section_page_visitor_types'] as List<dynamic>?;
-    if (sectionsRaw != null && sectionsRaw.isNotEmpty) {
-      for (final s in sectionsRaw) {
-        if (s is! Map) continue;
-        final sec = Map<String, dynamic>.from(s);
-        final forms = [
-          ...((sec['visit_form'] as List<dynamic>?) ?? []),
-          ...((sec['pra_form'] as List<dynamic>?) ?? []),
-        ];
-        for (final f in forms) {
-          if (f is! Map) continue;
-          final field = Map<String, dynamic>.from(f);
-          final remarks = (field['remarks'] ?? '').toString().toLowerCase().trim();
-          if (remarks == 'vehicle_id' || remarks == 'vehicle_type') {
-            final multipleOptions = field['multiple_option_fields'] as List<dynamic>?;
-            if (multipleOptions != null && multipleOptions.isNotEmpty) {
-              return multipleOptions.map((opt) {
-                if (opt is Map) {
-                  return {
-                    'value': (opt['value'] ?? opt['name'] ?? '').toString(),
-                    'name': (opt['name'] ?? opt['value'] ?? '').toString(),
-                  };
-                }
-                return {'value': opt.toString(), 'name': opt.toString()};
-              }).where((m) => m['value']!.isNotEmpty).toList();
-            }
-          }
+    final field = getVehicleTypeField();
+    final multipleOptions = field?['multiple_option_fields'] as List<dynamic>?;
+    if (multipleOptions != null && multipleOptions.isNotEmpty) {
+      return multipleOptions.map((opt) {
+        if (opt is Map) {
+          return {
+            'value': (opt['value'] ?? opt['name'] ?? '').toString(),
+            'name': (opt['name'] ?? opt['value'] ?? '').toString(),
+          };
         }
-      }
+        return {'value': opt.toString(), 'name': opt.toString()};
+      }).where((m) => m['value']!.isNotEmpty).toList();
     }
-    return [
-      {'value': 'Bus', 'name': 'Bus'},
-      {'value': 'Truck 16 Feet', 'name': 'Truck 16 Feet'},
-      {'value': 'Truck 40 Feet', 'name': 'Truck 40 Feet'},
-      {'value': 'bicycle', 'name': 'Bicycle'},
-      {'value': 'Mini Bus', 'name': 'Mini Bus'},
-      {'value': 'Motor Cycle', 'name': 'Motor Cycle'},
-      {'value': 'Truck 20 Feet', 'name': 'Truck 20 Feet'},
-      {'value': 'Car', 'name': 'Car'},
-    ];
+    return const [];
   }
 
   bool isBicycle(String? typeOrId) {
@@ -836,12 +859,30 @@ class PraRegistrationController extends GetxController {
     return null;
   }
 
+  String getDefaultOptionValue(
+    List<Map<String, String>> options, {
+    String? remarks,
+  }) {
+    if (options.isEmpty) return '';
+    final targetRemarks = (remarks ?? '').toLowerCase().trim();
+    if (targetRemarks == 'identity_type') {
+      final nikOption = options.firstWhereOrNull(
+        (o) => (o['name'] ?? '').trim().toUpperCase() == 'NIK',
+      );
+      if (nikOption != null && (nikOption['value'] ?? '').isNotEmpty) {
+        return nikOption['value']!;
+      }
+    }
+    return options.first['value'] ?? '';
+  }
+
   void _applyDefaultMultipleOptionsToMap(Map<String, TextEditingController> ctrls) {
     for (final f in getVisitorInfoFormFields()) {
       final r = (f['remarks'] ?? '').toString().toLowerCase().trim();
       final options = parseMultipleOptions(f['multiple_option_fields'] as List<dynamic>?);
       if (options.isNotEmpty) {
-        ctrls.putIfAbsent(r, () => TextEditingController()).text = options.first['value']!;
+        ctrls.putIfAbsent(r, () => TextEditingController()).text =
+            getDefaultOptionValue(options, remarks: r);
       }
     }
   }
@@ -1152,28 +1193,116 @@ class PraRegistrationController extends GetxController {
     return true;
   }
 
+  bool get canParking {
+    final raw = visitorTypeRawDetail.value;
+    if (raw != null && raw['can_parking'] is bool) {
+      return raw['can_parking'] as bool;
+    }
+    final selectedType = visitorTypes.firstWhereOrNull(
+      (t) => t.id.toLowerCase() == selectedVisitorTypeId.value.toLowerCase(),
+    );
+    if (selectedType != null) {
+      return selectedType.canParking;
+    }
+    return true;
+  }
+
+  void _applyNotAllowedParkingState({bool clearVehicle = false}) {
+    isDriving.value = false;
+    if (clearVehicle) {
+      vehicleType.value = '';
+      vehiclePlateCtrl.clear();
+    }
+    for (final v in groupVisitors) {
+      v.isDriving.value = false;
+      if (clearVehicle) {
+        v.vehicleType.value = '';
+        v.vehiclePlateCtrl.clear();
+      }
+    }
+    hasCheckedParkingSlots.value = true;
+    isLoadingParkingSlots.value = false;
+    availableParkingSlots.value = 0;
+    parkingAvailabilityError.value = '';
+    _lastParkingQueryKey = null;
+  }
+
+  void _resetVehicleSelections() {
+    isDriving.value = false;
+    vehicleType.value = '';
+    vehiclePlateCtrl.clear();
+    for (final v in groupVisitors) {
+      v.isDriving.value = false;
+      v.vehicleType.value = '';
+      v.vehiclePlateCtrl.clear();
+    }
+  }
+
+  bool _isMemberStep4VehicleValid({
+    required bool isParking,
+    required String selectedVehicleType,
+    required String plateText,
+  }) {
+    if (isVehicleTypeFieldMandatory(isCurrentlyParking: isParking) &&
+        selectedVehicleType.isEmpty) {
+      return false;
+    }
+    if (isVehiclePlateFieldMandatory(isCurrentlyParking: isParking) &&
+        !isBicycle(selectedVehicleType) &&
+        plateText.trim().isEmpty) {
+      return false;
+    }
+    return true;
+  }
+
   bool get isStep4Valid {
+    if (!canParking) {
+      if (isGroup.value == true) {
+        return groupVisitors.every(
+          (v) => _isMemberStep4VehicleValid(
+            isParking: false,
+            selectedVehicleType: v.vehicleType.value,
+            plateText: v.vehiclePlateCtrl.text,
+          ),
+        );
+      }
+      return _isMemberStep4VehicleValid(
+        isParking: false,
+        selectedVehicleType: vehicleType.value,
+        plateText: vehiclePlateCtrl.text,
+      );
+    }
     if (isGroup.value == true) {
       final anyDriving = groupVisitors.any((v) => v.isDriving.value);
       if (!anyDriving) return true;
-      if (!hasCheckedParkingSlots.value || !isParkingAvailable) return false;
+      if (isLoadingParkingSlots.value ||
+          !hasCheckedParkingSlots.value ||
+          !isParkingAvailable) {
+        return false;
+      }
       for (final v in groupVisitors) {
-        if (v.isDriving.value) {
-          if (v.vehicleType.value.isEmpty) return false;
-          if (!isBicycle(v.vehicleType.value) && v.vehiclePlateCtrl.text.trim().isEmpty) {
-            return false;
-          }
+        if (v.isDriving.value &&
+            !_isMemberStep4VehicleValid(
+              isParking: true,
+              selectedVehicleType: v.vehicleType.value,
+              plateText: v.vehiclePlateCtrl.text,
+            )) {
+          return false;
         }
       }
       return true;
     } else {
       if (!isDriving.value) return true;
-      if (!hasCheckedParkingSlots.value || !isParkingAvailable) return false;
-      if (vehicleType.value.isEmpty) return false;
-      if (!isBicycle(vehicleType.value) && vehiclePlateCtrl.text.trim().isEmpty) {
+      if (isLoadingParkingSlots.value ||
+          !hasCheckedParkingSlots.value ||
+          !isParkingAvailable) {
         return false;
       }
-      return true;
+      return _isMemberStep4VehicleValid(
+        isParking: true,
+        selectedVehicleType: vehicleType.value,
+        plateText: vehiclePlateCtrl.text,
+      );
     }
   }
 
@@ -1213,6 +1342,7 @@ class PraRegistrationController extends GetxController {
       selectedGroupMemberIndex.value = 0;
       if (hasVehicleStep && step == vehicleStepIndex) {
         invalidateStaleParkingCheck();
+        fetchAvailableParkingSlots();
       }
     }
   }
@@ -1228,6 +1358,7 @@ class PraRegistrationController extends GetxController {
       selectedGroupMemberIndex.value = 0;
       if (hasVehicleStep && next == vehicleStepIndex) {
         invalidateStaleParkingCheck();
+        fetchAvailableParkingSlots();
       }
     }
   }
@@ -1301,6 +1432,16 @@ class PraRegistrationController extends GetxController {
         formStructure.value = structure;
 
         // Reset single / group sub-states according to new type detail
+        _resetVehicleSelections();
+        if (!canParking) {
+          _applyNotAllowedParkingState(clearVehicle: true);
+        } else {
+          hasCheckedParkingSlots.value = false;
+          isLoadingParkingSlots.value = false;
+          availableParkingSlots.value = null;
+          parkingAvailabilityError.value = '';
+          _lastParkingQueryKey = null;
+        }
         final defaultRole = getDefaultVisitorRole();
         selectedVisitorRole.value = defaultRole;
         for (final v in groupVisitors) {
@@ -1543,13 +1684,18 @@ class PraRegistrationController extends GetxController {
         end == null) {
       return null;
     }
-    final startIso = start.toUtc().toIso8601String().substring(0, 19);
-    final endIso = end.toUtc().toIso8601String().substring(0, 19);
+    final startIso = '${start.toUtc().toIso8601String().substring(0, 19)}Z';
+    final endIso = '${end.toUtc().toIso8601String().substring(0, 19)}Z';
     return '$effSiteId|$effVisitorTypeId|$startIso|$endIso';
   }
 
   /// Clear previously checked parking availability if site, type, or schedule changed.
   void invalidateStaleParkingCheck() {
+    if (!canParking) {
+      _applyNotAllowedParkingState();
+      updateForm();
+      return;
+    }
     final currentKey = _buildCurrentParkingQueryKey();
     if (_lastParkingQueryKey != null && _lastParkingQueryKey != currentKey) {
       hasCheckedParkingSlots.value = false;
@@ -1562,6 +1708,11 @@ class PraRegistrationController extends GetxController {
 
   /// Fetch available parking slots for the selected site, visitor type, and visit schedule.
   Future<void> fetchAvailableParkingSlots({bool force = false}) async {
+    if (!canParking) {
+      _applyNotAllowedParkingState();
+      updateForm();
+      return;
+    }
     final token = _token;
     final preSite =
         (visitorTypeRawDetail.value?['pre_site_id'] ?? '').toString().trim();
@@ -1583,8 +1734,8 @@ class PraRegistrationController extends GetxController {
       return;
     }
 
-    final startIso = start.toUtc().toIso8601String().substring(0, 19);
-    final endIso = end.toUtc().toIso8601String().substring(0, 19);
+    final startIso = '${start.toUtc().toIso8601String().substring(0, 19)}Z';
+    final endIso = '${end.toUtc().toIso8601String().substring(0, 19)}Z';
     final queryKey = '$effSiteId|$effVisitorTypeId|$startIso|$endIso';
 
     if (!force &&
@@ -1680,8 +1831,8 @@ class PraRegistrationController extends GetxController {
       }
 
       const candidateKeys = [
-        'total_available_slot',
         'total_available_visitor_slot',
+        'total_available_slot',
         'available_slots',
         'available_slot',
         'available',
@@ -1891,13 +2042,22 @@ class PraRegistrationController extends GetxController {
             } else if (remarks == 'agenda') {
               formItem['answer_text'] = effAgenda;
             } else if (remarks == 'is_driving') {
-              formItem['answer_text'] = isDriving ? 'true' : 'false';
+              final effIsDriving = canParking ? isDriving : false;
+              formItem['answer_text'] = effIsDriving ? 'true' : 'false';
             } else if (remarks == 'vehicle_type' || remarks == 'vehicle_id') {
-              formItem['answer_text'] = isDriving ? (vehicleType?.isNotEmpty == true ? vehicleType : null) : null;
+              final shouldIncludeVehicle = !canParking || isDriving;
+              formItem['answer_text'] =
+                  (shouldIncludeVehicle && vehicleType?.isNotEmpty == true)
+                      ? vehicleType
+                      : null;
             } else if (remarks == 'vehicle_plate') {
-              formItem['answer_text'] = (!isDriving || isBicycle(vehicleType))
-                  ? null
-                  : (vehiclePlate.trim().isNotEmpty ? vehiclePlate.trim() : null);
+              final shouldIncludeVehicle = !canParking || isDriving;
+              formItem['answer_text'] =
+                  (!shouldIncludeVehicle || isBicycle(vehicleType))
+                      ? null
+                      : (vehiclePlate.trim().isNotEmpty
+                          ? vehiclePlate.trim()
+                          : null);
             } else {
               final rawAnswer = extraCtrls[remarks]?.text.trim() ?? '';
               formItem['answer_text'] = (multiOpts is List && multiOpts.isNotEmpty)
@@ -2248,7 +2408,12 @@ class PraRegistrationController extends GetxController {
     selectedSiteName.value = model.sitePlaceName;
     selectedHostId.value = model.host;
     visitStart.value = model.visitorPeriodStart;
-    visitEnd.value = model.visitorPeriodEnd;
+    visitEnd.value = isInvalidPeriodEnd(
+      model.visitorPeriodEnd,
+      start: model.visitorPeriodStart,
+    )
+        ? null
+        : model.visitorPeriodEnd;
 
     currentStep.value = 1;
     maxStepReached.value = 1;

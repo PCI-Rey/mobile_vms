@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/helper/format_date.dart';
 import '../../../../core/helper/responsive_helper.dart';
 import '../controller/invitation_controller.dart';
 import 'create_share_link_dialog.dart';
@@ -380,7 +381,10 @@ class _ShareLinkListDialogState extends State<ShareLinkListDialog> {
                 vSpace(context, 4),
                 _buildInfoRow(
                   'Period End',
-                  formatDate(item['visitor_period_end']),
+                  formatPeriodEndString(
+                    item['visitor_period_end']?.toString(),
+                    startStr: item['visitor_period_start']?.toString(),
+                  ),
                 ),
                 vSpace(context, 8),
                 _buildInfoRow(

@@ -257,7 +257,10 @@ class ShareLinkDetailModal {
                               ctx,
                               Icons.event_available_outlined,
                               'Period End',
-                              formatDate(item['visitor_period_end']),
+                              formatPeriodEndString(
+                                item['visitor_period_end']?.toString(),
+                                startStr: item['visitor_period_start']?.toString(),
+                              ),
                             ),
                             vSpace(ctx, 12),
                             _buildInfoTile(

@@ -1177,12 +1177,16 @@ class _Step2VisitorInfo extends StatelessWidget {
               {'value': 'NRP', 'name': 'NRP'},
               {'value': 'NIP', 'name': 'NIP'},
             ];
+      final defaultIdVal = controller.getDefaultOptionValue(
+        opts,
+        remarks: 'identity_type',
+      );
       final ctrl = controller.singleExtraControllers.putIfAbsent(
         'identity_type',
-        () => TextEditingController(text: opts.first['value']!),
+        () => TextEditingController(text: defaultIdVal),
       );
       if (ctrl.text.trim().isEmpty) {
-        ctrl.text = opts.first['value']!;
+        ctrl.text = defaultIdVal;
       } else {
         ctrl.text = controller.resolveOptionValue(rawOptions, ctrl.text);
       }
@@ -1647,12 +1651,16 @@ class _Step2VisitorInfo extends StatelessWidget {
               {'value': 'NRP', 'name': 'NRP'},
               {'value': 'NIP', 'name': 'NIP'},
             ];
+      final defaultIdVal = controller.getDefaultOptionValue(
+        opts,
+        remarks: 'identity_type',
+      );
       final ctrl = v.extraControllers.putIfAbsent(
         'identity_type',
-        () => TextEditingController(text: opts.first['value']!),
+        () => TextEditingController(text: defaultIdVal),
       );
       if (ctrl.text.trim().isEmpty) {
-        ctrl.text = opts.first['value']!;
+        ctrl.text = defaultIdVal;
       } else {
         ctrl.text = controller.resolveOptionValue(rawOptions, ctrl.text);
       }
@@ -2636,18 +2644,32 @@ class _Step4VehicleInfo extends StatelessWidget {
       final vehicleOptions = controller.getVehicleTypeOptions();
       final isDrivingOptions = controller.getIsDrivingOptions();
       final isDrivingLabel = controller.getIsDrivingLabel();
+      final isDrivingRequired = controller.isIsDrivingFieldMandatory();
+      final canPark = controller.canParking;
+      final showVehicleTypeField = controller.isVehicleTypeFieldEnabled();
+      final showVehiclePlateField = controller.isVehiclePlateFieldEnabled();
+      final vehicleTypeLabel = controller.getVehicleTypeLabel();
+      final vehiclePlateLabel = controller.getVehiclePlateLabel();
 
       if (controller.isGroup.value == true) {
         final activeIndex = controller.selectedGroupMemberIndex.value;
         final safeIndex = activeIndex < controller.groupVisitors.length ? activeIndex : 0;
         final v = controller.groupVisitors[safeIndex];
         final memberName = v.fullNameCtrl.text.trim();
+        final anyGroupDriving =
+            canPark && controller.groupVisitors.any((m) => m.isDriving.value);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildRequiredNoticeBanner(context),
             vSpace(context, 14),
+            _buildParkingAvailabilityCard(
+              context,
+              showBlockingNotice: anyGroupDriving,
+              canPark: canPark,
+            ),
+            vSpace(context, 16),
             _buildGroupMemberTabs(
               context,
               controller: controller,
@@ -2665,44 +2687,37 @@ class _Step4VehicleInfo extends StatelessWidget {
               ),
             ),
             vSpace(context, 12),
-
-            // Will you be parking? / Is Driving
-            _buildDrivingSelector(
+            ..._buildParkingAndVehicleSection(
               context,
-              label: isDrivingLabel,
-              options: isDrivingOptions,
-              currentValue: v.isDriving.value,
-              onSelect: (isYes) {
+              canPark: canPark,
+              isDrivingLabel: isDrivingLabel,
+              isDrivingRequired: isDrivingRequired,
+              isDrivingOptions: isDrivingOptions,
+              currentIsDriving: canPark ? v.isDriving.value : false,
+              onSelectDriving: (isYes) {
+                if (!canPark) return;
                 v.isDriving.value = isYes;
                 if (!isYes) {
                   v.vehicleType.value = '';
                   v.vehiclePlateCtrl.clear();
-                } else if (v.vehicleType.value.isEmpty && vehicleOptions.isNotEmpty) {
-                  v.vehicleType.value = vehicleOptions.first['value']!;
+                }
+                controller.updateForm();
+              },
+              showVehicleTypeField: showVehicleTypeField,
+              showVehiclePlateField: showVehiclePlateField,
+              vehicleTypeLabel: vehicleTypeLabel,
+              vehiclePlateLabel: vehiclePlateLabel,
+              vehicleOptions: vehicleOptions,
+              selectedType: v.vehicleType.value,
+              plateController: v.vehiclePlateCtrl,
+              onVehicleTypeChanged: (val) {
+                v.vehicleType.value = val;
+                if (val.isEmpty || controller.isBicycle(val)) {
+                  v.vehiclePlateCtrl.clear();
                 }
                 controller.updateForm();
               },
             ),
-
-            if (v.isDriving.value) ...[
-              vSpace(context, 16),
-              _buildParkingAvailabilityCard(context),
-              if (controller.hasCheckedParkingSlots.value &&
-                  controller.isParkingAvailable)
-                _buildVehicleInputs(
-                  context,
-                  vehicleOptions: vehicleOptions,
-                  selectedType: v.vehicleType.value,
-                  plateController: v.vehiclePlateCtrl,
-                  onTypeChanged: (val) {
-                    v.vehicleType.value = val;
-                    if (controller.isBicycle(val)) {
-                      v.vehiclePlateCtrl.clear();
-                    }
-                    controller.updateForm();
-                  },
-                ),
-            ],
           ],
         );
       }
@@ -2713,70 +2728,132 @@ class _Step4VehicleInfo extends StatelessWidget {
         children: [
           _buildRequiredNoticeBanner(context),
           vSpace(context, 14),
-
-          // Will you be parking? / Is Driving
-          _buildDrivingSelector(
+          _buildParkingAvailabilityCard(
             context,
-            label: isDrivingLabel,
-            options: isDrivingOptions,
-            currentValue: controller.isDriving.value,
-            onSelect: (isYes) {
+            showBlockingNotice: canPark && controller.isDriving.value,
+            canPark: canPark,
+          ),
+          vSpace(context, 16),
+          ..._buildParkingAndVehicleSection(
+            context,
+            canPark: canPark,
+            isDrivingLabel: isDrivingLabel,
+            isDrivingRequired: isDrivingRequired,
+            isDrivingOptions: isDrivingOptions,
+            currentIsDriving: canPark ? controller.isDriving.value : false,
+            onSelectDriving: (isYes) {
+              if (!canPark) return;
               controller.isDriving.value = isYes;
               if (!isYes) {
                 controller.vehicleType.value = '';
                 controller.vehiclePlateCtrl.clear();
-              } else if (controller.vehicleType.value.isEmpty && vehicleOptions.isNotEmpty) {
-                controller.vehicleType.value = vehicleOptions.first['value']!;
+              }
+              controller.updateForm();
+            },
+            showVehicleTypeField: showVehicleTypeField,
+            showVehiclePlateField: showVehiclePlateField,
+            vehicleTypeLabel: vehicleTypeLabel,
+            vehiclePlateLabel: vehiclePlateLabel,
+            vehicleOptions: vehicleOptions,
+            selectedType: controller.vehicleType.value,
+            plateController: controller.vehiclePlateCtrl,
+            onVehicleTypeChanged: (val) {
+              controller.vehicleType.value = val;
+              if (val.isEmpty || controller.isBicycle(val)) {
+                controller.vehiclePlateCtrl.clear();
               }
               controller.updateForm();
             },
           ),
-
-          if (controller.isDriving.value) ...[
-            vSpace(context, 16),
-            _buildParkingAvailabilityCard(context),
-            if (controller.hasCheckedParkingSlots.value &&
-                controller.isParkingAvailable)
-              _buildVehicleInputs(
-                context,
-                vehicleOptions: vehicleOptions,
-                selectedType: controller.vehicleType.value,
-                plateController: controller.vehiclePlateCtrl,
-                onTypeChanged: (val) {
-                  controller.vehicleType.value = val;
-                  if (controller.isBicycle(val)) {
-                    controller.vehiclePlateCtrl.clear();
-                  }
-                  controller.updateForm();
-                },
-              ),
-          ],
         ],
       );
     });
   }
 
+  List<Widget> _buildParkingAndVehicleSection(
+    BuildContext context, {
+    required bool canPark,
+    required String isDrivingLabel,
+    required bool isDrivingRequired,
+    required List<Map<String, String>> isDrivingOptions,
+    required bool currentIsDriving,
+    required ValueChanged<bool> onSelectDriving,
+    required bool showVehicleTypeField,
+    required bool showVehiclePlateField,
+    required String vehicleTypeLabel,
+    required String vehiclePlateLabel,
+    required List<Map<String, String>> vehicleOptions,
+    required String selectedType,
+    required TextEditingController plateController,
+    required ValueChanged<String> onVehicleTypeChanged,
+  }) {
+    final bool shouldShowVehicleInputs = canPark
+        ? (currentIsDriving &&
+            controller.hasCheckedParkingSlots.value &&
+            controller.isParkingAvailable &&
+            (showVehicleTypeField || showVehiclePlateField))
+        : (showVehicleTypeField || showVehiclePlateField);
+
+    final bool isVehicleRequired = controller.isVehicleTypeFieldMandatory(
+      isCurrentlyParking: canPark && currentIsDriving,
+    );
+    final bool isPlateRequired = controller.isVehiclePlateFieldMandatory(
+      isCurrentlyParking: canPark && currentIsDriving,
+    );
+
+    return [
+      _buildDrivingSelector(
+        context,
+        label: isDrivingLabel,
+        isRequired: isDrivingRequired,
+        options: isDrivingOptions,
+        currentValue: currentIsDriving,
+        allowParking: canPark,
+        onSelect: onSelectDriving,
+      ),
+      if (shouldShowVehicleInputs)
+        _buildVehicleInputs(
+          context,
+          vehicleOptions: vehicleOptions,
+          selectedType: selectedType,
+          plateController: plateController,
+          onTypeChanged: onVehicleTypeChanged,
+          showVehicleType: showVehicleTypeField,
+          showVehiclePlate: showVehiclePlateField,
+          vehicleTypeLabel: vehicleTypeLabel,
+          vehiclePlateLabel: vehiclePlateLabel,
+          isVehicleRequired: isVehicleRequired,
+          isPlateRequired: isPlateRequired,
+        ),
+    ];
+  }
+
   Widget _buildDrivingSelector(
     BuildContext context, {
     required String label,
+    required bool isRequired,
     required List<Map<String, String>> options,
     required bool currentValue,
     required ValueChanged<bool> onSelect,
+    bool allowParking = true,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildFieldLabel(context, label, isRequired: true),
+        _buildFieldLabel(context, label, isRequired: isRequired),
         vSpace(context, 8),
         Wrap(
           spacing: rw(context, 20),
           runSpacing: rh(context, 8),
           children: options.map((opt) {
-            final isYes = opt['value'] == 'true';
-            final isSelected = currentValue == isYes;
+            final rawVal = (opt['value'] ?? '').toLowerCase().trim();
+            final isYes = rawVal == 'true' || rawVal == 'yes' || rawVal == '1';
+            final optLabel = (opt['name'] ?? '').trim();
+            final isDisabled = !allowParking;
+            final isSelected = allowParking ? (currentValue == isYes) : !isYes;
             return InkWell(
               borderRadius: BorderRadius.circular(6),
-              onTap: () => onSelect(isYes),
+              onTap: isDisabled ? null : () => onSelect(isYes),
               child: Padding(
                 padding: EdgeInsets.symmetric(vertical: rh(context, 4)),
                 child: Row(
@@ -2785,15 +2862,21 @@ class _Step4VehicleInfo extends StatelessWidget {
                     Icon(
                       isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
                       size: rw(context, 18),
-                      color: isSelected ? AppColors.primary500 : const Color(0xFF94A3B8),
+                      color: isDisabled
+                          ? const Color(0xFFCBD5E1)
+                          : (isSelected ? AppColors.primary500 : const Color(0xFF94A3B8)),
                     ),
                     hSpace(context, 8),
                     Text(
-                      opt['name']!,
+                      optLabel.isNotEmpty
+                          ? optLabel
+                          : (isYes ? 'Yes, Parking' : 'No, Drop Off (Passenger)'),
                       style: GoogleFonts.inter(
                         fontSize: rfs(context, 13),
                         fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                        color: isSelected ? const Color(0xFF0F172A) : const Color(0xFF334155),
+                        color: isDisabled
+                            ? const Color(0xFF94A3B8)
+                            : (isSelected ? const Color(0xFF0F172A) : const Color(0xFF334155)),
                       ),
                     ),
                   ],
@@ -2812,36 +2895,72 @@ class _Step4VehicleInfo extends StatelessWidget {
     required String selectedType,
     required TextEditingController plateController,
     required ValueChanged<String> onTypeChanged,
+    required bool showVehicleType,
+    required bool showVehiclePlate,
+    required String vehicleTypeLabel,
+    required String vehiclePlateLabel,
+    required bool isVehicleRequired,
+    required bool isPlateRequired,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        vSpace(context, 16),
-        _buildFieldLabel(context, 'Vehicle Type', isRequired: true),
-        vSpace(context, 6),
-        _buildDropdownField<String>(
-          context,
-          hintText: 'Select Vehicle Type',
-          value: selectedType.isNotEmpty ? selectedType : null,
-          items: vehicleOptions.map((opt) {
-            return DropdownMenuItem<String>(
-              value: opt['value']!,
-              child: Text(
-                opt['name']!,
-                style: GoogleFonts.inter(
-                  fontSize: rfs(context, 13),
-                  color: const Color(0xFF0F172A),
-                ),
-              ),
-            );
-          }).toList(),
-          onChanged: (val) {
-            if (val != null) onTypeChanged(val);
-          },
-        ),
-        if (!controller.isBicycle(selectedType)) ...[
+        if (showVehicleType) ...[
           vSpace(context, 16),
-          _buildFieldLabel(context, 'License Plate Number', isRequired: true),
+          _buildFieldLabel(context, vehicleTypeLabel, isRequired: isVehicleRequired),
+          vSpace(context, 8),
+          Wrap(
+            spacing: rw(context, 20),
+            runSpacing: rh(context, 8),
+            children: vehicleOptions.map((opt) {
+              final optVal = opt['value'] ?? '';
+              final optName = opt['name'] ?? optVal;
+              final isSelected = selectedType == optVal;
+              return InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () {
+                  if (isSelected && !isVehicleRequired) {
+                    onTypeChanged('');
+                  } else {
+                    onTypeChanged(optVal);
+                  }
+                },
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: rh(context, 4)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isSelected
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        size: rw(context, 18),
+                        color: isSelected
+                            ? AppColors.primary500
+                            : const Color(0xFF94A3B8),
+                      ),
+                      hSpace(context, 8),
+                      Text(
+                        optName,
+                        style: GoogleFonts.inter(
+                          fontSize: rfs(context, 13),
+                          fontWeight:
+                              isSelected ? FontWeight.w600 : FontWeight.w400,
+                          color: isSelected
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFF334155),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+        if (showVehiclePlate && !controller.isBicycle(selectedType)) ...[
+          vSpace(context, 16),
+          _buildFieldLabel(context, vehiclePlateLabel, isRequired: isPlateRequired),
           vSpace(context, 6),
           _buildTextInputField(
             context,
@@ -2854,10 +2973,14 @@ class _Step4VehicleInfo extends StatelessWidget {
     );
   }
 
-  Widget _buildParkingAvailabilityCard(BuildContext context) {
-    final isLoading = controller.isLoadingParkingSlots.value;
-    final hasChecked = controller.hasCheckedParkingSlots.value;
-    final slots = controller.availableParkingSlots.value;
+  Widget _buildParkingAvailabilityCard(
+    BuildContext context, {
+    required bool showBlockingNotice,
+    required bool canPark,
+  }) {
+    final isLoading = canPark && controller.isLoadingParkingSlots.value;
+    final hasChecked = !canPark || controller.hasCheckedParkingSlots.value;
+    final slots = !canPark ? 0 : controller.availableParkingSlots.value;
     final errorMsg = controller.parkingAvailabilityError.value;
 
     final bool hasData = hasChecked && slots != null;
@@ -2867,16 +2990,14 @@ class _Step4VehicleInfo extends StatelessWidget {
 
     final Color accentColor = !hasChecked || isLoading
         ? AppColors.primary500
-        : isAvailable
+        : hasData
             ? AppColors.primary600
-            : isFull
-                ? AppColors.error500
-                : const Color(0xFFD97706);
+            : const Color(0xFFD97706);
 
     final Color iconBoxBg = !hasChecked || isLoading
         ? const Color(0xFFEFF6FF)
         : hasData
-            ? accentColor
+            ? AppColors.primary600
             : const Color(0xFFFEF3C7);
 
     final Color iconColor = !hasChecked || isLoading
@@ -2885,21 +3006,21 @@ class _Step4VehicleInfo extends StatelessWidget {
             ? Colors.white
             : const Color(0xFFD97706);
 
-    final String badgeText = isLoading
+    final String badgeText = isLoading || !hasChecked
         ? 'Checking'
-        : !hasChecked
-            ? 'Check Required'
-            : isAvailable
-                ? 'Available'
-                : isFull
-                    ? 'Full'
-                    : 'Unavailable';
+        : isAvailable
+            ? 'Available'
+            : isFull
+                ? 'Full'
+                : 'Unavailable';
 
     final Color badgeBg = isLoading || !hasChecked
         ? const Color(0xFFEFF6FF)
-        : hasData
-            ? accentColor
-            : const Color(0xFFFEF3C7);
+        : isAvailable
+            ? AppColors.primary600
+            : isFull
+                ? AppColors.error500
+                : const Color(0xFFFEF3C7);
 
     final Color badgeTextColor = isLoading || !hasChecked
         ? AppColors.primary600
@@ -2907,17 +3028,13 @@ class _Step4VehicleInfo extends StatelessWidget {
             ? Colors.white
             : const Color(0xFF92400E);
 
-    final String statusDesc = isLoading
+    final String statusDesc = isLoading || !hasChecked
         ? 'Checking visitor parking slots...'
-        : !hasChecked
-            ? 'Check parking slot availability before entering vehicle details'
-            : isAvailable
-                ? 'Visitor parking slots available'
-                : isFull
-                    ? 'Visitor parking slots full'
-                    : (errorMsg.isNotEmpty
-                        ? errorMsg
-                        : 'Parking slot information unavailable');
+        : hasData
+            ? 'Visitor parking slots available'
+            : (errorMsg.isNotEmpty
+                ? errorMsg
+                : 'Parking slot information unavailable');
 
     return Container(
       padding: EdgeInsets.all(rw(context, 14)),
@@ -2925,11 +3042,9 @@ class _Step4VehicleInfo extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(rw(context, 12)),
         border: Border.all(
-          color: isFull
-              ? const Color(0xFFFECACA)
-              : isUnavailable
-                  ? const Color(0xFFFDE68A)
-                  : const Color(0xFFE2E8F0),
+          color: isUnavailable
+              ? const Color(0xFFFDE68A)
+              : const Color(0xFFE2E8F0),
         ),
         boxShadow: [
           BoxShadow(
@@ -2942,7 +3057,7 @@ class _Step4VehicleInfo extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header Row: Title + Status Pill
+          // Header Row: Title + Refresh + Status Pill
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -2957,7 +3072,7 @@ class _Step4VehicleInfo extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (!isLoading && hasChecked)
+                  if (canPark && !isLoading)
                     InkWell(
                       onTap: () => controller.fetchAvailableParkingSlots(force: true),
                       borderRadius: BorderRadius.circular(12),
@@ -2970,7 +3085,7 @@ class _Step4VehicleInfo extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (!isLoading && hasChecked) hSpace(context, 4),
+                  if (canPark && !isLoading) hSpace(context, 4),
                   Container(
                     padding: EdgeInsets.symmetric(
                       horizontal: rw(context, 10),
@@ -3006,7 +3121,7 @@ class _Step4VehicleInfo extends StatelessWidget {
                   borderRadius: BorderRadius.circular(rw(context, 10)),
                 ),
                 child: Center(
-                  child: isLoading
+                  child: (isLoading || !hasChecked)
                       ? SizedBox(
                           width: rw(context, 20),
                           height: rw(context, 20),
@@ -3061,9 +3176,7 @@ class _Step4VehicleInfo extends StatelessWidget {
                       style: GoogleFonts.inter(
                         fontSize: rfs(context, 12),
                         fontWeight: FontWeight.w400,
-                        color: isFull
-                            ? AppColors.error500
-                            : const Color(0xFF64748B),
+                        color: const Color(0xFF64748B),
                       ),
                     ),
                   ],
@@ -3072,42 +3185,8 @@ class _Step4VehicleInfo extends StatelessWidget {
             ],
           ),
 
-          // Explicit Check Button (when not checked yet)
-          if (!hasChecked) ...[
-            vSpace(context, 12),
-            SizedBox(
-              height: rh(context, 44),
-              child: ElevatedButton.icon(
-                onPressed: isLoading
-                    ? null
-                    : () => controller.fetchAvailableParkingSlots(force: true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary500,
-                  disabledBackgroundColor: const Color(0xFFE2E8F0),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                icon: Icon(
-                  Icons.local_parking_rounded,
-                  size: rw(context, 18),
-                  color: Colors.white,
-                ),
-                label: Text(
-                  isLoading ? 'Checking...' : 'Check Available Parking',
-                  style: GoogleFonts.inter(
-                    fontSize: rfs(context, 13),
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ],
-
-          // Blocking notice when Full or Unavailable
-          if (!isLoading && (isFull || isUnavailable)) ...[
+          // Full parking info banner matching web & blocking notice when Yes, Parking is chosen
+          if (!isLoading && hasChecked && (isFull || (showBlockingNotice && isUnavailable))) ...[
             vSpace(context, 10),
             Container(
               padding: EdgeInsets.symmetric(
@@ -3115,18 +3194,52 @@ class _Step4VehicleInfo extends StatelessWidget {
                 vertical: rh(context, 8),
               ),
               decoration: BoxDecoration(
-                color: isFull ? const Color(0xFFFEF2F2) : const Color(0xFFFFFBEB),
+                color: isUnavailable
+                    ? const Color(0xFFFFFBEB)
+                    : (showBlockingNotice && isFull)
+                        ? const Color(0xFFFEF2F2)
+                        : const Color(0xFFEFF6FF),
                 borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                isFull
-                    ? 'Parking is full. Please select "No, Drop Off (Passenger)" to continue.'
-                    : 'Parking is unavailable. Please retry or select "No, Drop Off (Passenger)" to continue.',
-                style: GoogleFonts.inter(
-                  fontSize: rfs(context, 11.5),
-                  fontWeight: FontWeight.w500,
-                  color: isFull ? const Color(0xFFB91C1C) : const Color(0xFF92400E),
+                border: Border.all(
+                  color: isUnavailable
+                      ? const Color(0xFFFDE68A)
+                      : (showBlockingNotice && isFull)
+                          ? const Color(0xFFFECACA)
+                          : const Color(0xFFBFDBFE),
                 ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: rw(context, 15),
+                    color: isUnavailable
+                        ? const Color(0xFF92400E)
+                        : (showBlockingNotice && isFull)
+                            ? const Color(0xFFB91C1C)
+                            : AppColors.primary600,
+                  ),
+                  hSpace(context, 8),
+                  Expanded(
+                    child: Text(
+                      isUnavailable
+                          ? 'Parking is unavailable. Please retry or select "No, Drop Off (Passenger)" to continue.'
+                          : (showBlockingNotice && isFull)
+                              ? 'Parking is full. Please select "No, Drop Off (Passenger)" to continue.'
+                              : 'Parking slots are currently full. Please select Drop-off if you do not need a parking space.',
+                      style: GoogleFonts.inter(
+                        fontSize: rfs(context, 11.5),
+                        fontWeight: FontWeight.w500,
+                        color: isUnavailable
+                            ? const Color(0xFF92400E)
+                            : (showBlockingNotice && isFull)
+                                ? const Color(0xFFB91C1C)
+                                : AppColors.primary600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

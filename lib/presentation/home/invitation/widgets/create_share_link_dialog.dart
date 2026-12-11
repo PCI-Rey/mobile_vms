@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/components/custom_date_time_picker.dart';
+import '../../../../core/helper/format_date.dart';
 import '../../../../core/helper/responsive_helper.dart';
 import '../controller/invitation_controller.dart';
 
@@ -87,11 +88,11 @@ class _CreateShareLinkDialogState extends State<CreateShareLinkDialog> {
 
       final endVal = data['visitor_period_end']?.toString();
       if (endVal != null && endVal.isNotEmpty && endVal != 'null') {
-        String normalized = endVal;
-        if (!normalized.endsWith('Z') && !normalized.contains('+')) {
-          normalized = '${normalized.replaceFirst(' ', 'T')}Z';
+        final parsedEnd = parseApiUtcToLocal(endVal);
+        if (parsedEnd != null &&
+            !isInvalidPeriodEnd(parsedEnd, start: visitStart)) {
+          visitEnd = parsedEnd;
         }
-        visitEnd = DateTime.tryParse(normalized)?.toLocal();
       }
     }
   }
